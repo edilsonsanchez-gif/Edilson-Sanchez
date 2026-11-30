@@ -71,6 +71,20 @@ details summary{cursor:pointer;font-weight:600}
 .check{display:flex;gap:8px;align-items:center;font-size:15px;color:var(--ink);margin:12px 0 0}
 .check input{width:auto;min-height:auto}
 @media (prefers-reduced-motion: reduce){.barra div{transition:none}}
+.envios{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+.envio{display:grid;grid-template-columns:84px minmax(0,1fr);gap:12px;border:1px solid var(--line);border-radius:10px;padding:10px;align-items:start}
+.envio .mini{width:84px;height:84px;border-radius:8px;border:1px solid var(--line);background:var(--bg);display:flex;align-items:center;justify-content:center;font-size:12px;color:var(--muted);text-align:center;overflow:hidden;padding:0;min-height:0}
+.envio .mini img{width:100%;height:100%;object-fit:cover;display:block}
+.envio .tit{font-family:var(--mono);font-size:15px;font-weight:600;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.envio .det{font-size:13px;color:var(--muted);overflow-wrap:anywhere}
+.envio .acoes{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
+.envio .acoes button{min-height:36px;padding:4px 12px;font-size:14px}
+.selo{display:inline-block;font-size:12px;font-weight:600;padding:2px 8px;border-radius:999px;margin-left:6px;vertical-align:middle}
+.selo.ok{color:var(--ok);border:1px solid var(--ok)} .selo.falta{color:var(--warn);border:1px solid var(--warn)}
+.ampliada{position:fixed;inset:0;background:rgba(0,0,0,.85);z-index:10;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;
+  padding:calc(16px + env(safe-area-inset-top,0px)) max(16px,env(safe-area-inset-right,0px)) calc(16px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px))}
+.ampliada img{max-width:100%;max-height:80vh;border-radius:8px}
+.ampliada div{color:#fff;font-size:14px;text-align:center}
 </style>
 
 <div class="app">
@@ -166,6 +180,25 @@ details summary{cursor:pointer;font-weight:600}
     <p class="legenda" style="margin:0">A loja e a placa ficam guardadas para as próximas caixas.</p>
   </section>
 
+  <section class="card" id="cardFotos">
+    <h2><span class="passo">4</span>Fotos dos envios <span id="fotosQtd" class="legenda"></span></h2>
+    <div id="fotosIndisp" class="status" hidden style="margin:0 0 10px">As fotos e o registro das vendas só funcionam com a página aberta no claude.ai, entrando com a sua conta.</div>
+    <div id="fotosArea">
+      <p class="legenda" style="margin:0 0 10px">Cada etiqueta baixada vira um registro aqui. Antes de enviar, tire a foto do pacote e ela fica ligada à venda.</p>
+      <input id="fotoEnvio" type="file" accept="image/*" capture="environment" hidden>
+      <div class="linha campo" style="align-items:end">
+        <div style="flex:3 1 200px"><label for="vendaFoto">Nº da venda</label>
+          <input id="vendaFoto" class="imei" autocomplete="off" maxlength="30" placeholder="Digite ou leia a venda" list="vendasSemFoto" enterkeyhint="go">
+          <datalist id="vendasSemFoto"></datalist></div>
+        <button id="btnFotoEnvio" class="principal" style="flex:1 1 160px">Tirar foto do envio</button>
+      </div>
+      <div class="barra" id="barraFoto" hidden><div></div></div>
+      <div class="campo"><label for="buscaEnvio">Buscar</label>
+        <input id="buscaEnvio" type="search" placeholder="Venda, IMEI, controle, loja ou placa" autocomplete="off"></div>
+      <ul class="envios" id="envios"><li class="vazio">Carregando vendas…</li></ul>
+    </div>
+  </section>
+
   <section class="card">
     <h2>Formato do arquivo</h2>
     <div class="campo"><label for="formato">Baixar como</label>
@@ -205,6 +238,7 @@ details summary{cursor:pointer;font-weight:600}
   </section>
 </div>
 <div id="aviso" class="aviso" hidden></div>
+<div id="ampliada" class="ampliada" hidden role="dialog" aria-label="Foto do envio"><img id="ampliadaImg" alt="Foto do envio"><div id="ampliadaTxt"></div><button id="btnFecharFoto">Fechar</button></div>
 
 <script>window.LEITOR_BASE = "vendor/"; window.LEITOR_SEM_OCR = true; // aqui só códigos de barras</script>
 <script src="vendor/zxing-wasm-reader.js"></script>
@@ -611,7 +645,12 @@ details summary{cursor:pointer;font-weight:600}
   $("copias").addEventListener("input", previa);
   $("btnInverter").onclick = () => { const a = $("imei1").value; $("imei1").value = $("imei2").value; $("imei2").value = a; validar(1); validar(2); previa(); };
   $("btnLimpar").onclick = limpar;
-  $("btnPdf").onclick = async () => { const it = itemAtual(); if (conferir(it) && await salvarArquivo([it], nomeArquivo(it))) { limpar(); $("status").textContent = "Arquivo gerado. Pode fotografar a próxima caixa."; } };
+  $("btnPdf").onclick = async () => {
+    const it = itemAtual();
+    if (conferir(it) && await salvarArquivo([it], nomeArquivo(it))) {
+      registrarVendas([it]); limpar(); $("status").textContent = "Arquivo gerado. Pode fotografar a próxima caixa.";
+    }
+  };
   $("btnAdd").onclick = () => {
     const it = itemAtual(); if (!conferir(it)) return;
     const repetido = lista.some((f) => f.imei1 === it.imei1 || f.imei2 === it.imei1 || (it.venda && f.venda === it.venda));
@@ -619,7 +658,7 @@ details summary{cursor:pointer;font-weight:600}
     aviso(repetido ? "Adicionado. Atenção: esse IMEI ou essa venda já estava na lista." : "Adicionado à lista.");
     $("status").textContent = "Pode fotografar a próxima caixa.";
   };
-  $("btnPdfLista").onclick = async () => { if (await salvarArquivo(lista, "etiquetas-imei-lista")) aviso("Arquivo da lista pronto. Esvazie a lista depois de imprimir."); };
+  $("btnPdfLista").onclick = async () => { if (await salvarArquivo(lista, "etiquetas-imei-lista")) { registrarVendas(lista); aviso("Arquivo da lista pronto. Esvazie a lista depois de imprimir."); } };
   $("btnEsvaziar").onclick = () => { $("confirmaEsvaziar").hidden = false; };
   $("btnNaoEsvaziar").onclick = () => { $("confirmaEsvaziar").hidden = true; };
   $("btnSimEsvaziar").onclick = () => { lista = []; salvarLista(); $("confirmaEsvaziar").hidden = true; };
@@ -627,6 +666,133 @@ details summary{cursor:pointer;font-weight:600}
   window.addEventListener("resize", previa);
 
   function mostrarFormato() { $("comoTxt").hidden = cfg.formato === "pdf"; $("comoPdf").hidden = cfg.formato !== "pdf"; }
+  // ---------- parte 4: registro das vendas e fotos dos envios ----------
+  // Cada venda é um documento em "vendas/<nº da venda>"; a foto é um arquivo guardado com a página (assets),
+  // e o documento guarda só o id dela (fotoId). Mostrada por "/_blob/<id>".
+  let db = null, assets = null, vendas = [];
+  const idVenda = (v) => String(v || "").replace(/[^A-Za-z0-9_\-.~:@+]/g, "").slice(0, 120);
+  const fotoUrl = (id) => "/_blob/" + id;
+  const quando = (ms) => { const d = new Date(ms); return `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")} ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`; };
+
+  async function registrarVendas(itens) {
+    if (!db) return;
+    const vistos = new Set();
+    for (const it of itens) {
+      const id = idVenda(it.venda); if (!id || vistos.has(id)) continue; vistos.add(id);
+      const dados = { venda: it.venda, controle: it.controle || "", loja: it.loja || "", placa: it.placa || "", data: it.data || "",
+        imei1: it.imei1 || "", imei2: it.imei2 || "", descricao: it.descricao || "", etiquetaEm: Date.now() };
+      try {
+        const ref = db.collection("vendas").doc(id), atual = await ref.get();
+        if (atual.exists) await ref.update(dados); else await ref.set({ ...dados, criadoEm: Date.now() });
+      } catch (e) { aviso(e && e.code === "quota_exceeded" ? "O registro de vendas está cheio. Apague vendas antigas." : "Não consegui registrar a venda " + it.venda + ".", true); }
+    }
+  }
+
+  function comprimir(arq) {
+    return new Promise((ok, falha) => {
+      const url = URL.createObjectURL(arq), img = new Image();
+      img.onload = () => {
+        const esc = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight));
+        const c = document.createElement("canvas"); c.width = Math.round(img.naturalWidth * esc); c.height = Math.round(img.naturalHeight * esc);
+        c.getContext("2d").drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url);
+        c.toBlob((b) => (b ? ok(b) : falha(new Error("Não consegui preparar a foto."))), "image/jpeg", 0.82);
+      };
+      img.onerror = () => { URL.revokeObjectURL(url); falha(new Error("Não consegui abrir a foto.")); };
+      img.src = url;
+    });
+  }
+
+  let vendaDaFoto = "";
+  function pedirFoto(venda) {
+    vendaDaFoto = String(venda || "").trim();
+    if (!idVenda(vendaDaFoto)) { aviso("Digite o número da venda antes de tirar a foto.", true); $("vendaFoto").focus(); return; }
+    $("fotoEnvio").click();
+  }
+  async function salvarFoto(arq) {
+    if (!arq || !db || !assets) return;
+    const venda = vendaDaFoto, id = idVenda(venda), barra = $("barraFoto");
+    barra.hidden = false; barra.firstElementChild.style.width = "30%"; $("btnFotoEnvio").disabled = true;
+    try {
+      const blob = await comprimir(arq);
+      barra.firstElementChild.style.width = "60%";
+      let up;
+      try { up = await assets.upload(blob, { type: "image/jpeg" }); }
+      catch (e) {
+        if (e && e.code === "store_unavailable") { await new Promise((r) => setTimeout(r, 1500)); up = await assets.upload(blob, { type: "image/jpeg" }); }
+        else throw e;
+      }
+      const ref = db.collection("vendas").doc(id), atual = await ref.get();
+      const antiga = atual.exists ? atual.data().fotoId : null;
+      if (atual.exists) await ref.update({ fotoId: up.id, fotoEm: Date.now() });
+      else await ref.set({ venda, fotoId: up.id, fotoEm: Date.now(), criadoEm: Date.now() });
+      if (antiga && antiga !== up.id) assets.delete(antiga).catch(() => {});
+      barra.firstElementChild.style.width = "100%";
+      aviso(`Foto ligada à venda ${venda}.`);
+      $("vendaFoto").value = "";
+    } catch (e) {
+      const msg = { too_large: "A foto ficou grande demais.", quota_or_state: "O espaço de fotos está cheio. Apague fotos antigas.", rate_limited: "Aguarde um instante e tente de novo." }[e && e.code];
+      aviso(msg || (e && e.message && !e.code ? e.message : "Não consegui salvar a foto. Tente de novo."), true);
+    } finally { barra.hidden = true; $("btnFotoEnvio").disabled = false; }
+  }
+
+  function desenharEnvios() {
+    const termo = $("buscaEnvio").value.trim().toLowerCase().replace(/[\s-]/g, "");
+    const ul = $("envios"); ul.innerHTML = "";
+    const semFoto = vendas.filter((v) => !v.fotoId);
+    $("fotosQtd").textContent = vendas.length ? `(${vendas.length} venda(s), ${semFoto.length} sem foto)` : "";
+    $("vendasSemFoto").innerHTML = "";
+    for (const v of semFoto.slice(0, 50)) { const o = document.createElement("option"); o.value = v.venda; $("vendasSemFoto").appendChild(o); }
+    const lista = !termo ? vendas : vendas.filter((v) =>
+      [v.venda, v.imei1, v.imei2, v.controle, v.loja, v.placa].some((x) => String(x || "").toLowerCase().replace(/[\s-]/g, "").includes(termo)));
+    if (!lista.length) { ul.innerHTML = `<li class="vazio">${vendas.length ? "Nenhuma venda encontrada." : "Nenhuma venda registrada ainda. Ao baixar uma etiqueta, a venda aparece aqui."}</li>`; return; }
+    for (const v of lista.slice(0, 100)) {
+      const li = document.createElement("li"); li.className = "envio";
+      const mini = document.createElement("button"); mini.type = "button"; mini.className = "mini";
+      if (v.fotoId) {
+        const img = document.createElement("img"); img.loading = "lazy"; img.alt = "Foto da venda " + v.venda; img.src = fotoUrl(v.fotoId);
+        img.onerror = () => { mini.textContent = "foto indisponível"; };
+        mini.appendChild(img); mini.setAttribute("aria-label", "Ampliar foto da venda " + v.venda);
+        mini.onclick = () => ampliar(v);
+      } else { mini.textContent = "sem foto"; mini.onclick = () => pedirFoto(v.venda); mini.setAttribute("aria-label", "Tirar foto da venda " + v.venda); }
+      const info = document.createElement("div"); info.style.minWidth = "0";
+      const tit = document.createElement("div"); tit.className = "tit"; tit.textContent = "Venda " + v.venda;
+      const selo = document.createElement("span"); selo.className = "selo " + (v.fotoId ? "ok" : "falta"); selo.textContent = v.fotoId ? "com foto" : "sem foto"; tit.appendChild(selo);
+      const det1 = document.createElement("div"); det1.className = "det";
+      det1.textContent = [v.loja, v.controle ? "Ctrl " + v.controle : "", v.data ? "Post. " + v.data : "", v.placa ? "Placa " + placaFormatada(v.placa) : ""].filter(Boolean).join(" · ");
+      const det2 = document.createElement("div"); det2.className = "det";
+      det2.textContent = [v.imei1 ? "IMEI 1 " + v.imei1 : "", v.imei2 ? "IMEI 2 " + v.imei2 : "", v.fotoEm ? "foto " + quando(v.fotoEm) : ""].filter(Boolean).join(" · ");
+      const acoes = document.createElement("div"); acoes.className = "acoes";
+      const b = document.createElement("button"); b.type = "button"; b.textContent = v.fotoId ? "Trocar foto" : "Tirar foto"; b.onclick = () => pedirFoto(v.venda);
+      acoes.appendChild(b);
+      info.append(tit, det1, det2, acoes); li.append(mini, info); ul.appendChild(li);
+    }
+  }
+  function ampliar(v) {
+    $("ampliadaImg").src = fotoUrl(v.fotoId);
+    $("ampliadaTxt").textContent = ["Venda " + v.venda, v.loja, v.fotoEm ? "foto " + quando(v.fotoEm) : ""].filter(Boolean).join(" · ");
+    $("ampliada").hidden = false; $("btnFecharFoto").focus();
+  }
+  $("btnFecharFoto").onclick = () => { $("ampliada").hidden = true; };
+  $("ampliada").onclick = (e) => { if (e.target === $("ampliada")) $("ampliada").hidden = true; };
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") $("ampliada").hidden = true; });
+  $("btnFotoEnvio").onclick = () => pedirFoto($("vendaFoto").value);
+  $("vendaFoto").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); pedirFoto($("vendaFoto").value); } });
+  $("fotoEnvio").onchange = (e) => { const f = e.target.files[0]; e.target.value = ""; salvarFoto(f); };
+  $("buscaEnvio").addEventListener("input", desenharEnvios);
+
+  (async function iniciarFotos() {
+    const c = window.claude;
+    [db, assets] = c ? await Promise.all([c.use("db"), c.use("assets")]) : [null, null];
+    if (!db) { $("fotosIndisp").hidden = false; $("fotosArea").hidden = true; return; }
+    if (!assets) { $("btnFotoEnvio").disabled = true; $("fotosIndisp").textContent = "Você pode ver o registro, mas só quem edita a página pode tirar fotos."; $("fotosIndisp").hidden = false; }
+    const espera = setTimeout(() => { if (!vendas.length) $("envios").innerHTML = '<li class="vazio">Não consegui carregar as vendas ainda. Verifique a internet.</li>'; }, 10000);
+    db.collection("vendas").orderBy("criadoEm", "desc").limit(500).onSnapshot((snap) => {
+      if (!snap.metadata.fromCache) clearTimeout(espera);
+      vendas = snap.docs.map((d) => ({ ...d.data(), _id: d.id })).filter((v) => v.venda);
+      desenharEnvios();
+    }, () => { clearTimeout(espera); $("envios").innerHTML = '<li class="vazio">O registro de vendas não está disponível agora.</li>'; });
+  })();
+
   $("postagem").value = hojeISO(); mostrarData();
   mostrarFormato(); desenharLista(); previa();
 })();
