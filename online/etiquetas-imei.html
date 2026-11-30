@@ -268,7 +268,7 @@ body.modo-controles .app > :not(#telaControles):not(header){display:none!importa
   let timer;
   function aviso(msg, erro) {
     const a = $("aviso"); a.textContent = msg; a.className = "aviso" + (erro ? " erro" : ""); a.hidden = false;
-    clearTimeout(timer); timer = setTimeout(() => (a.hidden = true), erro ? 7000 : 3500);
+    clearTimeout(timer); timer = setTimeout(() => (a.hidden = true), erro ? 12000 : 3500);
   }
 
   // ---------- IMEIs ----------
@@ -729,6 +729,8 @@ body.modo-controles .app > :not(#telaControles):not(header){display:none!importa
   // Arquivos guardados com a página (assets); o controle guarda a lista "fotos": [{id, em}], mostrada por "/_blob/<id>".
   let arquivos = null, fotoDe = null; // fotoDe = id do controle que vai receber a foto
   const enviandoPara = new Set();
+  const sessaoLer = (k) => { try { return sessionStorage.getItem(k) || ""; } catch (_) { return ""; } };
+  const sessaoGravar = (k, v) => { try { if (v) sessionStorage.setItem(k, v); else sessionStorage.removeItem(k); } catch (_) {} };
   const fotoUrl = (id) => "/_blob/" + id;
   const hora = (ms) => { const d = new Date(ms); return `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")} ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`; };
   function blocoFotos(r) {
@@ -747,9 +749,9 @@ body.modo-controles .app > :not(#telaControles):not(header){display:none!importa
     } else {
       const ac = document.createElement("div"); ac.className = "acoes";
       const cam = document.createElement("button"); cam.type = "button"; cam.className = "principal"; cam.textContent = "Tirar foto";
-      cam.onclick = () => { fotoDe = r._id; $("fotoCamera").click(); };
+      cam.onclick = () => { fotoDe = r._id; sessaoGravar("etq-imei-fotoDe", r._id); $("fotoCamera").click(); };
       const gal = document.createElement("button"); gal.type = "button"; gal.textContent = "Anexar da galeria";
-      gal.onclick = () => { fotoDe = r._id; $("fotoGaleria").click(); };
+      gal.onclick = () => { fotoDe = r._id; sessaoGravar("etq-imei-fotoDe", r._id); $("fotoGaleria").click(); };
       ac.append(cam, gal); caixa.appendChild(ac);
     }
     if (fotos.length) {
@@ -790,24 +792,38 @@ body.modo-controles .app > :not(#telaControles):not(header){display:none!importa
       img.src = url;
     });
   }
-  async function subir(blob) {
-    try { return await arquivos.upload(blob, { type: "image/jpeg" }); }
+  // Reduz a foto; se o aparelho não conseguir abrir a imagem aqui, manda a original (até 20 MB).
+  async function prepararFoto(f) {
+    try { return { blob: await comprimir(f), tipo: "image/jpeg" }; }
     catch (e) {
-      if (e && e.code === "store_unavailable") { await new Promise((r) => setTimeout(r, 1500)); return arquivos.upload(blob, { type: "image/jpeg" }); }
+      const tipo = /^image\/(jpeg|png|webp|gif)$/.test(f.type) ? f.type : "image/jpeg";
+      if (f.size > 0 && f.size <= 20 * 1024 * 1024) return { blob: f, tipo };
+      throw e;
+    }
+  }
+  async function subir(blob, tipo = "image/jpeg") {
+    try { return await arquivos.upload(blob, { type: tipo }); }
+    catch (e) {
+      if (e && e.code === "store_unavailable") { await new Promise((r) => setTimeout(r, 1500)); return arquivos.upload(blob, { type: tipo }); }
       throw e;
     }
   }
   async function anexarFotos(lista) {
-    const id = fotoDe; fotoDe = null;
-    lista = lista.filter((f) => (f.type || "").startsWith("image/") || /\.(jpe?g|png|heic|webp)$/i.test(f.name));
-    if (!id || !lista.length || !banco || !arquivos) return;
+    const id = fotoDe || sessaoLer("etq-imei-fotoDe"); fotoDe = null; sessaoGravar("etq-imei-fotoDe", "");
+    if (!lista.length) { aviso("Nenhuma foto chegou do celular. Tente escolher de novo.", true); return; }
+    if (!id) { aviso("Não sei de qual controle é a foto. Toque de novo em Anexar no controle certo.", true); return; }
+    if (!banco || !arquivos) { aviso("As fotos só podem ser salvas com a página aberta no claude.ai.", true); return; }
     enviandoPara.add(id); consultarDia();
+    aviso(`Recebi ${lista.length} foto(s). Enviando…`);
     const novas = [];
     try {
-      for (const f of lista) { const up = await subir(await comprimir(f)); novas.push({ id: up.id, em: Date.now() }); }
+      for (const f of lista) { const p = await prepararFoto(f); const up = await subir(p.blob, p.tipo); novas.push({ id: up.id, em: Date.now() }); }
     } catch (e) {
-      const msg = { too_large: "Uma foto ficou grande demais.", quota_or_state: "O espaço de fotos está cheio.", rate_limited: "Aguarde um instante e tente de novo.", unsupported_type: "Esse arquivo não é uma foto aceita." }[e && e.code];
-      aviso((novas.length ? `${novas.length} foto(s) salva(s). ` : "") + (msg || (e && e.message && !e.code ? e.message : "Não consegui enviar a foto. Tente de novo.")), true);
+      const msg = { too_large: "A foto é grande demais.", quota_or_state: "O espaço de fotos está cheio.", rate_limited: "Aguarde um instante e tente de novo.",
+        unsupported_type: "Esse arquivo não é uma foto aceita (use JPG ou PNG).", not_granted: "O claude.ai não deu permissão para salvar fotos nesta página.",
+        upstream_auth: "Sua sessão do claude.ai expirou. Recarregue a página e entre de novo." }[e && e.code];
+      const codigo = e && (e.code || e.name) ? ` (código: ${e.code || e.name})` : "";
+      aviso((novas.length ? `${novas.length} foto(s) salva(s). ` : "") + (msg || (e && e.message ? e.message : "Não consegui enviar a foto.")) + codigo, true);
     }
     try {
       if (novas.length) {
@@ -817,7 +833,7 @@ body.modo-controles .app > :not(#telaControles):not(header){display:none!importa
         await ref.update({ fotos: antes.concat(novas) });
         aviso(`${novas.length} foto(s) anexada(s) ao controle ${atual.data().controle}.`);
       }
-    } catch (_) { aviso("A foto foi enviada, mas não consegui ligar ao controle. Tente de novo.", true); }
+    } catch (e) { aviso("A foto foi enviada, mas não consegui ligar ao controle. Tente de novo." + (e && e.code ? ` (código: ${e.code})` : ""), true); }
     finally { enviandoPara.delete(id); consultarDia(); }
   }
   async function removerFoto(idCtrl, fotoId) {
