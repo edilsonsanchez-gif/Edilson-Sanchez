@@ -673,6 +673,8 @@ body.modo-controles .app > :not(#telaControles):not(header){display:none!importa
       await gravarSalvo(id, { controle: it.controle, venda: it.venda, loja: it.loja, data: it.data,
         imei1: it.imei1 || "", imei2: it.imei2 || "", descricao: it.descricao || "", salvoEm: Date.now() });
       aviso(`Controle ${it.controle} salvo.`);
+      $("controle").value = ""; $("venda").value = ""; previa();
+      $("controle").focus();
     } catch (e) {
       aviso(e && e.code === "quota_exceeded" ? "O espaço dos controles está cheio." : "Não consegui salvar o controle. Tente de novo.", true);
     } finally {
