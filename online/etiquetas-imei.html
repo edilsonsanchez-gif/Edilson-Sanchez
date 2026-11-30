@@ -71,6 +71,15 @@ details summary{cursor:pointer;font-weight:600}
 .check{display:flex;gap:8px;align-items:center;font-size:15px;color:var(--ink);margin:12px 0 0}
 .check input{width:auto;min-height:auto}
 @media (prefers-reduced-motion: reduce){.barra div{transition:none}}
+.salvos-topo{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;border-top:1px solid var(--line);padding-top:14px;margin-top:16px}
+.salvos-topo h3{font-size:15px;margin:0}
+.salvos{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.salvos li{border:1px solid var(--line);border-radius:10px;padding:10px;display:grid;gap:4px}
+.salvos .tit{font-family:var(--mono);font-size:15px;font-weight:600;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.salvos .det{font-size:13px;color:var(--muted);overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.salvos .acoes{display:flex;flex-wrap:wrap;gap:8px;margin-top:4px}
+.salvos .acoes button{min-height:36px;padding:4px 12px;font-size:14px}
+.salvos .acoes button.confirma,.confirma{border-color:var(--bad);color:var(--bad)}
 </style>
 
 <div class="app">
@@ -160,7 +169,22 @@ details summary{cursor:pointer;font-weight:600}
     <div class="campo"><label for="postagem">Data de postagem</label>
       <input id="postagem" type="date">
       <div class="dica" id="dicaData"></div></div>
-    <p class="legenda" style="margin:0">A loja fica guardada para as próximas caixas.</p>
+    <button id="btnSalvarControle" class="principal grande">Salvar controle</button>
+    <p class="legenda" style="margin:8px 0 0">Salva loja, controle, venda, data e os IMEIs da tela. A loja fica guardada para as próximas caixas.</p>
+
+    <div class="salvos-topo">
+      <h3>Controles salvos <span id="salvosQtd" class="legenda"></span></h3>
+      <button id="btnCsv" style="min-height:36px;padding:4px 12px;font-size:14px" disabled>Baixar planilha (.csv)</button>
+    </div>
+    <div class="legenda" id="salvosOnde" style="margin:4px 0 10px"></div>
+    <div class="linha campo">
+      <div style="flex:3 1 200px"><label for="buscaControle">Buscar</label>
+        <input id="buscaControle" type="search" autocomplete="off" placeholder="Controle, venda, IMEI, loja ou data"></div>
+      <div style="flex:1 1 150px"><label for="filtroLoja">Loja</label>
+        <select id="filtroLoja"><option value="">Todas</option><option>Thau Variedades</option><option>Pepe Eletro</option><option>Victor Variedades</option></select></div>
+    </div>
+    <ul class="salvos" id="salvos"><li class="vazio">Carregando…</li></ul>
+    <button id="btnMaisSalvos" hidden style="margin-top:10px;width:100%">Mostrar mais</button>
   </section>
 
   <section class="card">
@@ -469,7 +493,7 @@ details summary{cursor:pointer;font-weight:600}
     const dl = window.claude ? await window.claude.use("downloads") : undefined;
     if (dl === null) { aviso("Este app não deixa salvar arquivos. Abra o link no navegador do celular ou no computador.", true); return false; }
     if (dl) {
-      try { await dl.save({ filename: nome, data: r.blob }); aviso(`${rotulo} com ${r.qtd} etiqueta(s) pronto.`); return true; }
+      try { await dl.save({ filename: nome, data: r.blob }); aviso(`${rotulo} com ${r.qtd} ${r.unidade || "etiqueta(s)"} pronto.`); return true; }
       catch (e) {
         const msg = { declined: "Download cancelado.", host_unavailable: "Este app não salva arquivos. Abra o link no navegador do celular ou no computador.", rate_limited: "Aguarde um instante e tente de novo." }[e && e.code];
         aviso(msg || "Não foi possível salvar o arquivo aqui. Abra o link no navegador.", true); return false;
@@ -477,7 +501,7 @@ details summary{cursor:pointer;font-weight:600}
     }
     const a = document.createElement("a"); a.href = URL.createObjectURL(r.blob); a.download = nome; a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 4000);
-    aviso(`${rotulo} com ${r.qtd} etiqueta(s) pronto.`); return true;
+    aviso(`${rotulo} com ${r.qtd} ${r.unidade || "etiqueta(s)"} pronto.`); return true;
   }
   const nomeArquivo = (it) => it && it.venda ? "etiquetas-imei-venda-" + it.venda.replace(/[^\w-]+/g, "") : "etiquetas-imei" + (it && it.imei1 ? "-" + it.imei1.slice(-4) : "");
 
@@ -611,6 +635,135 @@ details summary{cursor:pointer;font-weight:600}
   window.addEventListener("resize", previa);
 
   function mostrarFormato() { $("comoTxt").hidden = cfg.formato === "pdf"; $("comoPdf").hidden = cfg.formato !== "pdf"; }
+  // ---------- controles salvos ----------
+  // No claude.ai: documentos "controles/<nº de controle>" guardados com a página (aparecem em qualquer aparelho).
+  // Fora dele: guardados só neste aparelho (localStorage).
+  let salvos = [], loja_db = null, mostrar = 30;
+  const idCtrl = (c) => String(c || "").trim().replace(/[^A-Za-z0-9_\-.~:@+]/g, "_").slice(0, 120);
+  const local = {
+    ler: () => ler("etq-imei-controles", []),
+    gravar: (l) => gravar("etq-imei-controles", l),
+  };
+  async function buscarSalvo(id) {
+    if (loja_db) { const d = await loja_db.collection("controles").doc(id).get(); return d.exists ? d.data() : null; }
+    return local.ler().find((r) => r._id === id) || null;
+  }
+  async function gravarSalvo(id, rec) {
+    if (loja_db) return loja_db.collection("controles").doc(id).set(rec);
+    const l = local.ler().filter((r) => r._id !== id); l.push({ ...rec, _id: id }); local.gravar(l); carregarLocal();
+  }
+  async function apagarSalvo(id) {
+    if (loja_db) return loja_db.collection("controles").doc(id).delete();
+    local.gravar(local.ler().filter((r) => r._id !== id)); carregarLocal();
+  }
+  function carregarLocal() { salvos = local.ler().sort((a, b) => (b.salvoEm || 0) - (a.salvoEm || 0)); desenharSalvos(); }
+
+  let substituirId = "";
+  async function salvarControle() {
+    const it = itemAtual();
+    if (!it.loja) { aviso("Selecione a loja.", true); $("loja").focus(); return; }
+    if (!it.controle) { aviso("Preencha o número de controle interno.", true); $("controle").focus(); return; }
+    if (!it.venda) { aviso("Preencha o número da venda.", true); $("venda").focus(); return; }
+    if (!it.data) { aviso("Preencha a data de postagem.", true); $("postagem").focus(); return; }
+    for (const n of [1, 2]) if (digitos($("imei" + n).value) && !validar(n)) { aviso("Corrija o IMEI marcado em vermelho antes de salvar.", true); return; }
+    const id = idCtrl(it.controle), btn = $("btnSalvarControle");
+    let existente = null;
+    try { existente = await buscarSalvo(id); } catch (_) { /* segue e tenta salvar */ }
+    if (existente && substituirId !== id) {
+      // Controle já salvo: pede um segundo toque para substituir
+      substituirId = id; btn.classList.add("confirma");
+      btn.textContent = `Controle ${it.controle} já existe (venda ${existente.venda}). Toque de novo para substituir`;
+      setTimeout(() => { if (substituirId === id) { substituirId = ""; btn.classList.remove("confirma"); btn.textContent = "Salvar controle"; } }, 6000);
+      return;
+    }
+    btn.disabled = true;
+    try {
+      await gravarSalvo(id, { controle: it.controle, venda: it.venda, loja: it.loja, data: it.data,
+        imei1: it.imei1 || "", imei2: it.imei2 || "", descricao: it.descricao || "", salvoEm: Date.now() });
+      aviso(`Controle ${it.controle} salvo.`);
+    } catch (e) {
+      aviso(e && e.code === "quota_exceeded" ? "O espaço dos controles está cheio. Exclua controles antigos." : "Não consegui salvar o controle. Tente de novo.", true);
+    } finally {
+      substituirId = ""; btn.classList.remove("confirma"); btn.textContent = "Salvar controle"; btn.disabled = false;
+    }
+  }
+
+  const semAcento = (t) => String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  function filtrados() {
+    const termo = semAcento($("buscaControle").value.trim()), so = termo.replace(/[\s\-/.]/g, ""), loja = $("filtroLoja").value;
+    return salvos.filter((r) => (!loja || r.loja === loja) && (!termo ||
+      [r.controle, r.venda, r.imei1, r.imei2, r.loja, r.data, r.descricao].some((x) => {
+        const v = semAcento(x); return v.includes(termo) || (so && v.replace(/[\s\-/.]/g, "").includes(so));
+      })));
+  }
+  const quando = (ms) => { const d = new Date(ms); return `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}/${d.getFullYear()} ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`; };
+  function desenharSalvos() {
+    const lista = filtrados(), ul = $("salvos"); ul.innerHTML = "";
+    $("salvosQtd").textContent = salvos.length ? (lista.length === salvos.length ? `(${salvos.length})` : `(${lista.length} de ${salvos.length})`) : "";
+    $("btnCsv").disabled = !lista.length;
+    if (!lista.length) {
+      ul.innerHTML = `<li class="vazio">${salvos.length ? "Nenhum controle encontrado." : "Nenhum controle salvo ainda. Preencha os dados acima e toque em Salvar controle."}</li>`;
+      $("btnMaisSalvos").hidden = true; return;
+    }
+    for (const r of lista.slice(0, mostrar)) {
+      const li = document.createElement("li");
+      const tit = document.createElement("div"); tit.className = "tit"; tit.textContent = `Ctrl ${r.controle} · Venda ${r.venda}`;
+      const d1 = document.createElement("div"); d1.className = "det"; d1.textContent = [r.loja, r.data ? "Post. " + r.data : "", r.descricao].filter(Boolean).join(" · ");
+      const d2 = document.createElement("div"); d2.className = "det"; d2.textContent = [r.imei1 ? "IMEI 1 " + r.imei1 : "", r.imei2 ? "IMEI 2 " + r.imei2 : "", r.salvoEm ? "salvo " + quando(r.salvoEm) : ""].filter(Boolean).join(" · ");
+      const ac = document.createElement("div"); ac.className = "acoes";
+      const usar = document.createElement("button"); usar.type = "button"; usar.textContent = "Usar estes dados";
+      usar.onclick = () => {
+        $("controle").value = r.controle || ""; $("venda").value = r.venda || ""; $("loja").value = r.loja || ""; gravar("etq-imei-loja", $("loja").value);
+        const m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(r.data || ""); if (m) $("postagem").value = `${m[3]}-${m[2]}-${m[1]}`;
+        if (r.imei1) $("imei1").value = r.imei1; if (r.imei2) $("imei2").value = r.imei2;
+        if (r.descricao) $("descricao").value = r.descricao;
+        validar(1); validar(2); mostrarData(); previa();
+        $("cardConferir").scrollIntoView({ behavior: "smooth", block: "start" });
+        aviso(`Dados do controle ${r.controle} na tela. Confira e baixe a etiqueta.`);
+      };
+      const exc = document.createElement("button"); exc.type = "button"; exc.textContent = "Excluir";
+      exc.onclick = async () => {
+        if (!exc.classList.contains("confirma")) { exc.classList.add("confirma"); exc.textContent = "Confirmar exclusão"; setTimeout(() => { exc.classList.remove("confirma"); exc.textContent = "Excluir"; }, 4000); return; }
+        try { await apagarSalvo(r._id); aviso(`Controle ${r.controle} excluído.`); } catch (_) { aviso("Não consegui excluir.", true); }
+      };
+      ac.append(usar, exc); li.append(tit, d1, d2, ac); ul.appendChild(li);
+    }
+    $("btnMaisSalvos").hidden = lista.length <= mostrar;
+    $("btnMaisSalvos").textContent = `Mostrar mais (${lista.length - mostrar})`;
+  }
+
+  async function baixarCsv() {
+    const lista = filtrados(); if (!lista.length) return;
+    const cel = (v) => { const t = String(v ?? ""); return /[;"\n]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; };
+    // IMEI e venda entre ="..." para o Excel não transformar em número com notação científica
+    const txt = (v) => (v ? `="${String(v).replace(/"/g, "")}"` : "");
+    const linhas = [["Controle", "Venda", "Loja", "Data de postagem", "IMEI 1", "IMEI 2", "Descrição", "Salvo em"].join(";")]
+      .concat(lista.map((r) => [cel(r.controle), txt(r.venda), cel(r.loja), cel(r.data), txt(r.imei1), txt(r.imei2), cel(r.descricao), r.salvoEm ? quando(r.salvoEm) : ""].join(";")));
+    const blob = new Blob(["\ufeff" + linhas.join("\r\n") + "\r\n"], { type: "text/csv" });
+    await entregar({ blob, qtd: lista.length, unidade: "controle(s)" }, `controles-${hojeISO()}.csv`, "Planilha");
+  }
+
+  $("btnSalvarControle").onclick = salvarControle;
+  $("buscaControle").addEventListener("input", () => { mostrar = 30; desenharSalvos(); });
+  $("filtroLoja").addEventListener("change", () => { mostrar = 30; desenharSalvos(); });
+  $("btnMaisSalvos").onclick = () => { mostrar += 30; desenharSalvos(); };
+  $("btnCsv").onclick = baixarCsv;
+
+  (async function iniciarControles() {
+    loja_db = window.claude ? await window.claude.use("db") : null;
+    if (!loja_db) {
+      $("salvosOnde").textContent = "Guardados só neste aparelho. Abra a página no claude.ai para ver os mesmos controles no celular e no computador.";
+      carregarLocal(); return;
+    }
+    $("salvosOnde").textContent = "Guardados com a página: aparecem no celular e no computador.";
+    const espera = setTimeout(() => { if (!salvos.length) $("salvos").innerHTML = '<li class="vazio">Não consegui carregar os controles ainda. Verifique a internet.</li>'; }, 10000);
+    loja_db.collection("controles").orderBy("salvoEm", "desc").limit(1000).onSnapshot((snap) => {
+      if (!snap.metadata.fromCache) clearTimeout(espera);
+      salvos = snap.docs.map((d) => ({ ...d.data(), _id: d.id })).filter((r) => r.controle);
+      desenharSalvos();
+    }, () => { clearTimeout(espera); $("salvos").innerHTML = '<li class="vazio">Os controles salvos não estão disponíveis agora.</li>'; });
+  })();
+
   $("postagem").value = hojeISO(); mostrarData();
   mostrarFormato(); desenharLista(); previa();
 })();
