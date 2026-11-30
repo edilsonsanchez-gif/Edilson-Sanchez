@@ -886,20 +886,26 @@ body.modo-controles .app > :not(#telaControles):not(header){display:none!importa
       desenharDia(snap.docs.map((d) => ({ ...d.data(), _id: d.id })).filter((r) => r.controle), false);
     }, () => { clearTimeout(espera); $("listaDia").innerHTML = '<li class="vazio">Os controles não estão disponíveis agora.</li>'; });
   }
+  // A troca de tela é feita direto pela página (sem histórico do navegador, que não funciona dentro do claude.ai).
+  let telaControles = location.hash === "#controles"; // o link com #controles ainda abre direto nessa tela
   function mostrarTela() {
-    const controles = location.hash === "#controles";
+    const controles = telaControles;
     document.body.classList.toggle("modo-controles", controles);
     $("telaControles").hidden = !controles;
     if (controles) { if (!$("dataConsulta").value) $("dataConsulta").value = hojeISO(); consultarDia(); window.scrollTo(0, 0); }
     else if (pararConsulta) { pararConsulta(); pararConsulta = null; }
   }
-  $("btnVerControles").onclick = () => { location.hash = "controles"; };
-  $("btnVoltar").onclick = () => { if (history.length > 1 && location.hash === "#controles") history.back(); else location.hash = ""; setTimeout(mostrarTela, 50); };
+  $("btnVerControles").onclick = () => { telaControles = true; mostrarTela(); };
+  $("btnVoltar").onclick = () => {
+    telaControles = false; mostrarTela();
+    try { if (location.hash) history.replaceState(null, "", location.pathname + location.search); } catch (_) { /* sem problema */ }
+    $("cardVenda").scrollIntoView({ block: "start" });
+  };
   $("dataConsulta").addEventListener("change", consultarDia);
   $("todasDatas").addEventListener("change", consultarDia);
   $("buscaDia").addEventListener("input", () => desenharDia(null, false));
   $("btnHoje").onclick = () => { $("dataConsulta").value = hojeISO(); consultarDia(); };
-  window.addEventListener("hashchange", mostrarTela);
+  window.addEventListener("hashchange", () => { telaControles = location.hash === "#controles"; mostrarTela(); });
 
   (async function iniciarControles() {
     [banco, arquivos] = window.claude ? await Promise.all([window.claude.use("db"), window.claude.use("assets")]) : [null, null];
