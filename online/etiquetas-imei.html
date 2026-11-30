@@ -79,6 +79,22 @@ body.modo-controles .app > :not(#telaControles):not(header){display:none!importa
 .dia .corpo{min-width:0;display:grid;gap:2px;font-size:15px}
 .dia .rot{color:var(--muted)}
 .dia .val{font-family:var(--mono);overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.dia .corpo{flex:1}
+.dia .acoes{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.dia .acoes button{min-height:38px;padding:4px 12px;font-size:14px}
+.dia .enviando{font-size:13px;color:var(--muted)}
+.fotos{display:grid;grid-template-columns:repeat(auto-fill,96px);gap:8px;margin-top:8px}
+.fotos figure{margin:0}
+.fotos .foto-btn{width:100%;aspect-ratio:1;padding:0;border-radius:8px;overflow:hidden;min-height:0;display:flex;align-items:center;justify-content:center;font-size:12px;color:var(--muted)}
+.fotos img{width:100%;height:100%;object-fit:cover;display:block}
+.fotos figcaption{display:flex;justify-content:space-between;align-items:center;gap:4px;margin-top:2px;font-size:11px;color:var(--muted)}
+.fotos figcaption button{min-height:28px;padding:0 6px;font-size:12px}
+.selo{display:inline-block;font-size:12px;font-weight:600;padding:2px 8px;border-radius:999px;margin-left:6px;vertical-align:middle}
+.selo.ok{color:var(--ok);border:1px solid var(--ok)} .selo.falta{color:var(--warn);border:1px solid var(--warn)}
+.ampliada{position:fixed;inset:0;background:rgba(0,0,0,.85);z-index:10;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;
+  padding:calc(16px + env(safe-area-inset-top,0px)) max(16px,env(safe-area-inset-right,0px)) calc(16px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px))}
+.ampliada img{max-width:100%;max-height:80vh;border-radius:8px}
+.ampliada div{color:#fff;font-size:14px;text-align:center}
 </style>
 
 <div class="app">
@@ -226,6 +242,9 @@ body.modo-controles .app > :not(#telaControles):not(header){display:none!importa
   </section>
 </div>
 <div id="aviso" class="aviso" hidden></div>
+<div id="ampliada" class="ampliada" hidden role="dialog" aria-label="Foto do pacote"><img id="ampliadaImg" alt="Foto do pacote"><div id="ampliadaTxt"></div><button id="btnFecharFoto">Fechar</button></div>
+<input id="fotoCamera" type="file" accept="image/*" capture="environment" hidden>
+<input id="fotoGaleria" type="file" accept="image/*" multiple hidden>
 
 <script>window.LEITOR_BASE = "vendor/"; window.LEITOR_SEM_OCR = true; // aqui só códigos de barras</script>
 <script src="vendor/zxing-wasm-reader.js"></script>
@@ -671,7 +690,8 @@ body.modo-controles .app > :not(#telaControles):not(header){display:none!importa
     btn.disabled = true;
     try {
       await gravarSalvo(id, { controle: it.controle, venda: it.venda, loja: it.loja, data: it.data,
-        imei1: it.imei1 || "", imei2: it.imei2 || "", descricao: it.descricao || "", salvoEm: Date.now() });
+        imei1: it.imei1 || "", imei2: it.imei2 || "", descricao: it.descricao || "", salvoEm: Date.now(),
+        fotos: existente && Array.isArray(existente.fotos) ? existente.fotos : [] });
       aviso(`Controle ${it.controle} salvo.`);
       $("controle").value = ""; $("venda").value = ""; previa();
       $("controle").focus();
@@ -700,9 +720,123 @@ body.modo-controles .app > :not(#telaControles):not(header){display:none!importa
         const d = document.createElement("div"); const b = document.createElement("span"); b.className = "rot"; b.textContent = rot + ": ";
         const v = document.createElement("span"); v.className = "val"; v.textContent = val || "—"; d.append(b, v); corpo.appendChild(d);
       }
+      corpo.appendChild(blocoFotos(r));
       li.append(n, corpo); ol.appendChild(li);
     });
   }
+
+  // ---------- fotos do pacote (por controle) ----------
+  // Arquivos guardados com a página (assets); o controle guarda a lista "fotos": [{id, em}], mostrada por "/_blob/<id>".
+  let arquivos = null, fotoDe = null; // fotoDe = id do controle que vai receber a foto
+  const enviandoPara = new Set();
+  const fotoUrl = (id) => "/_blob/" + id;
+  const hora = (ms) => { const d = new Date(ms); return `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")} ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`; };
+  function blocoFotos(r) {
+    const caixa = document.createElement("div");
+    const fotos = Array.isArray(r.fotos) ? r.fotos : [];
+    const rot = document.createElement("div"); rot.style.marginTop = "6px";
+    const t = document.createElement("span"); t.className = "rot"; t.textContent = "Foto do pacote:";
+    const selo = document.createElement("span"); selo.className = "selo " + (fotos.length ? "ok" : "falta"); selo.textContent = fotos.length ? `${fotos.length} foto(s)` : "sem foto";
+    rot.append(t, selo); caixa.appendChild(rot);
+    if (!banco || !arquivos) {
+      const av = document.createElement("div"); av.className = "enviando";
+      av.textContent = !banco ? "Para anexar fotos, abra a página no claude.ai com a sua conta." : "Só quem edita a página pode anexar fotos.";
+      caixa.appendChild(av);
+    } else if (enviandoPara.has(r._id)) {
+      const av = document.createElement("div"); av.className = "enviando"; av.textContent = "Enviando foto…"; caixa.appendChild(av);
+    } else {
+      const ac = document.createElement("div"); ac.className = "acoes";
+      const cam = document.createElement("button"); cam.type = "button"; cam.className = "principal"; cam.textContent = "Tirar foto";
+      cam.onclick = () => { fotoDe = r._id; $("fotoCamera").click(); };
+      const gal = document.createElement("button"); gal.type = "button"; gal.textContent = "Anexar da galeria";
+      gal.onclick = () => { fotoDe = r._id; $("fotoGaleria").click(); };
+      ac.append(cam, gal); caixa.appendChild(ac);
+    }
+    if (fotos.length) {
+      const grade = document.createElement("div"); grade.className = "fotos";
+      for (const f of fotos) {
+        const fig = document.createElement("figure");
+        const b = document.createElement("button"); b.type = "button"; b.className = "foto-btn"; b.setAttribute("aria-label", "Ampliar foto do controle " + r.controle);
+        const img = document.createElement("img"); img.loading = "lazy"; img.alt = "Foto do pacote do controle " + r.controle; img.src = fotoUrl(f.id);
+        img.onerror = () => { b.textContent = "foto indisponível"; };
+        b.appendChild(img); b.onclick = () => ampliar(f, r);
+        const cap = document.createElement("figcaption");
+        const h = document.createElement("span"); h.textContent = f.em ? hora(f.em) : "";
+        cap.appendChild(h);
+        if (arquivos) {
+          const rem = document.createElement("button"); rem.type = "button"; rem.textContent = "Remover";
+          rem.onclick = () => {
+            if (!rem.classList.contains("confirma")) { rem.classList.add("confirma"); rem.textContent = "Confirmar?"; setTimeout(() => { rem.classList.remove("confirma"); rem.textContent = "Remover"; }, 4000); return; }
+            removerFoto(r._id, f.id);
+          };
+          cap.appendChild(rem);
+        }
+        fig.append(b, cap); grade.appendChild(fig);
+      }
+      caixa.appendChild(grade);
+    }
+    return caixa;
+  }
+  function comprimir(arq) {
+    return new Promise((ok, falha) => {
+      const url = URL.createObjectURL(arq), img = new Image();
+      img.onload = () => {
+        const esc = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight));
+        const c = document.createElement("canvas"); c.width = Math.round(img.naturalWidth * esc); c.height = Math.round(img.naturalHeight * esc);
+        c.getContext("2d").drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url);
+        c.toBlob((b) => (b ? ok(b) : falha(new Error("Não consegui preparar a foto."))), "image/jpeg", 0.82);
+      };
+      img.onerror = () => { URL.revokeObjectURL(url); falha(new Error("Não consegui abrir uma das fotos.")); };
+      img.src = url;
+    });
+  }
+  async function subir(blob) {
+    try { return await arquivos.upload(blob, { type: "image/jpeg" }); }
+    catch (e) {
+      if (e && e.code === "store_unavailable") { await new Promise((r) => setTimeout(r, 1500)); return arquivos.upload(blob, { type: "image/jpeg" }); }
+      throw e;
+    }
+  }
+  async function anexarFotos(lista) {
+    const id = fotoDe; fotoDe = null;
+    lista = lista.filter((f) => (f.type || "").startsWith("image/") || /\.(jpe?g|png|heic|webp)$/i.test(f.name));
+    if (!id || !lista.length || !banco || !arquivos) return;
+    enviandoPara.add(id); consultarDia();
+    const novas = [];
+    try {
+      for (const f of lista) { const up = await subir(await comprimir(f)); novas.push({ id: up.id, em: Date.now() }); }
+    } catch (e) {
+      const msg = { too_large: "Uma foto ficou grande demais.", quota_or_state: "O espaço de fotos está cheio.", rate_limited: "Aguarde um instante e tente de novo.", unsupported_type: "Esse arquivo não é uma foto aceita." }[e && e.code];
+      aviso((novas.length ? `${novas.length} foto(s) salva(s). ` : "") + (msg || (e && e.message && !e.code ? e.message : "Não consegui enviar a foto. Tente de novo.")), true);
+    }
+    try {
+      if (novas.length) {
+        const ref = banco.collection("controles").doc(id), atual = await ref.get();
+        if (!atual.exists) throw new Error("controle sumiu");
+        const antes = Array.isArray(atual.data().fotos) ? atual.data().fotos : [];
+        await ref.update({ fotos: antes.concat(novas) });
+        aviso(`${novas.length} foto(s) anexada(s) ao controle ${atual.data().controle}.`);
+      }
+    } catch (_) { aviso("A foto foi enviada, mas não consegui ligar ao controle. Tente de novo.", true); }
+    finally { enviandoPara.delete(id); consultarDia(); }
+  }
+  async function removerFoto(idCtrl, fotoId) {
+    try {
+      const ref = banco.collection("controles").doc(idCtrl), atual = await ref.get(); if (!atual.exists) return;
+      await ref.update({ fotos: (atual.data().fotos || []).filter((f) => f.id !== fotoId) });
+      arquivos.delete(fotoId).catch(() => {});
+      aviso("Foto removida.");
+    } catch (_) { aviso("Não consegui remover a foto.", true); }
+  }
+  function ampliar(f, r) {
+    $("ampliadaImg").src = fotoUrl(f.id);
+    $("ampliadaTxt").textContent = [`Controle ${r.controle}`, `Venda ${r.venda}`, r.loja, f.em ? "foto " + hora(f.em) : ""].filter(Boolean).join(" · ");
+    $("ampliada").hidden = false; $("btnFecharFoto").focus();
+  }
+  $("btnFecharFoto").onclick = () => { $("ampliada").hidden = true; };
+  $("ampliada").onclick = (e) => { if (e.target === $("ampliada")) $("ampliada").hidden = true; };
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") $("ampliada").hidden = true; });
+  for (const inp of ["fotoCamera", "fotoGaleria"]) $(inp).onchange = (e) => { const fs = [...e.target.files]; e.target.value = ""; anexarFotos(fs); };
   function consultarDia() {
     if (pararConsulta) { pararConsulta(); pararConsulta = null; }
     const dia = dataBR($("dataConsulta").value);
@@ -712,7 +846,7 @@ body.modo-controles .app > :not(#telaControles):not(header){display:none!importa
     const espera = setTimeout(() => { $("listaDia").innerHTML = '<li class="vazio">Não consegui carregar ainda. Verifique a internet.</li>'; }, 10000);
     pararConsulta = banco.collection("controles").where("data", "==", dia).limit(1000).onSnapshot((snap) => {
       if (!snap.metadata.fromCache) clearTimeout(espera);
-      desenharDia(snap.docs.map((d) => d.data()).filter((r) => r.controle), false);
+      desenharDia(snap.docs.map((d) => ({ ...d.data(), _id: d.id })).filter((r) => r.controle), false);
     }, () => { clearTimeout(espera); $("listaDia").innerHTML = '<li class="vazio">Os controles não estão disponíveis agora.</li>'; });
   }
   function mostrarTela() {
@@ -729,7 +863,7 @@ body.modo-controles .app > :not(#telaControles):not(header){display:none!importa
   window.addEventListener("hashchange", mostrarTela);
 
   (async function iniciarControles() {
-    banco = window.claude ? await window.claude.use("db") : null;
+    [banco, arquivos] = window.claude ? await Promise.all([window.claude.use("db"), window.claude.use("assets")]) : [null, null];
     $("salvosOnde").textContent = banco ? "Controles guardados com a página: os mesmos no celular e no computador."
       : "Controles guardados só neste aparelho (página aberta fora do claude.ai).";
     mostrarTela();
