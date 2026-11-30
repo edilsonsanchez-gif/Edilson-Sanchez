@@ -146,6 +146,13 @@ details summary{cursor:pointer;font-weight:600}
 
   <section class="card" id="cardVenda">
     <h2><span class="passo">3</span>Controle e venda</h2>
+    <div class="campo"><label for="loja">Loja</label>
+      <select id="loja">
+        <option value="">Selecione a loja…</option>
+        <option>Thau Variedades</option>
+        <option>Pepe Eletro</option>
+        <option>Victor Variedades</option>
+      </select></div>
     <div class="campo"><label for="controle">Nº de controle interno</label>
       <input id="controle" class="imei" autocomplete="off" maxlength="20" placeholder="Ex.: 1024" enterkeyhint="next"></div>
     <div class="campo"><label for="venda">Nº da venda</label>
@@ -153,6 +160,10 @@ details summary{cursor:pointer;font-weight:600}
     <div class="campo"><label for="postagem">Data de postagem</label>
       <input id="postagem" type="date">
       <div class="dica" id="dicaData"></div></div>
+    <div class="campo"><label for="placa">Placa do veículo</label>
+      <input id="placa" class="imei" autocomplete="off" maxlength="8" placeholder="Ex.: ABC1D23" autocapitalize="characters" enterkeyhint="done">
+      <div class="dica" id="dicaPlaca"></div></div>
+    <p class="legenda" style="margin:0">A loja e a placa ficam guardadas para as próximas caixas.</p>
   </section>
 
   <section class="card">
@@ -237,11 +248,21 @@ details summary{cursor:pointer;font-weight:600}
     $("dicaData").className = "dica" + (v && v !== hojeISO() ? " warn" : "");
     $("dicaData").textContent = !v ? "" : v === hojeISO() ? "Hoje (preenchida automaticamente)" : "Atenção: não é a data de hoje.";
   }
+  // Placa: antiga (ABC-1234) ou Mercosul (ABC1D23)
+  const placaLimpa = () => $("placa").value.toUpperCase().replace(/[^A-Z0-9]/g, "");
+  const placaValida = (p) => /^[A-Z]{3}[0-9][A-Z0-9][0-9]{2}$/.test(p);
+  const placaFormatada = (p) => (/^[A-Z]{3}[0-9]{4}$/.test(p) ? p.slice(0, 3) + "-" + p.slice(3) : p);
+  function mostrarPlaca() {
+    const p = placaLimpa(), d = $("dicaPlaca");
+    d.className = "dica" + (!p ? "" : placaValida(p) ? " ok" : " warn");
+    d.textContent = !p ? "" : placaValida(p) ? `Placa ${placaFormatada(p)} ✓` : "Confira a placa (ex.: ABC1D23 ou ABC-1234).";
+  }
   const texto = (id) => $(id).value.replace(/\s+/g, " ").trim();
   const itemAtual = () => ({
     imei1: digitos($("imei1").value), imei2: digitos($("imei2").value), descricao: $("descricao").value.trim(),
     copias: Math.max(1, parseInt($("copias").value, 10) || 1),
     controle: texto("controle"), venda: texto("venda"), data: dataBR($("postagem").value),
+    loja: $("loja").value, placa: placaLimpa(),
   });
   function conferir(it) {
     const a = validar(1), b = validar(2);
@@ -250,6 +271,9 @@ details summary{cursor:pointer;font-weight:600}
     if (!it.controle) { aviso("Preencha o número de controle interno.", true); $("controle").focus(); return false; }
     if (!it.venda) { aviso("Preencha o número da venda.", true); $("venda").focus(); return false; }
     if (!it.data) { aviso("Preencha a data de postagem.", true); $("postagem").focus(); return false; }
+    if (!it.loja) { aviso("Selecione a loja.", true); $("loja").focus(); return false; }
+    if (!it.placa) { aviso("Preencha a placa do veículo.", true); $("placa").focus(); return false; }
+    if (!placaValida(it.placa)) { aviso("A placa parece errada. Use o formato ABC1D23 ou ABC-1234.", true); $("placa").focus(); return false; }
     return true;
   }
   function limpar() {
@@ -297,8 +321,11 @@ details summary{cursor:pointer;font-weight:600}
       let a = it.imei1, b = it.imei2; if (!a && b) { a = b; b = ""; } if (!a) continue;
       const venda = it.venda ? `Venda ${it.venda}` : "";
       const ctrl = [it.controle ? `Ctrl ${it.controle}` : "", it.data ? `Post. ${it.data}` : ""].filter(Boolean).join("  |  ");
-      // Com 1 código por etiqueta cabem 2 linhas; com 2 códigos, tudo numa linha só.
-      const info = cfg.layout === "separado" ? [venda, ctrl].filter(Boolean) : [[venda, ctrl].filter(Boolean).join("  |  ")].filter(Boolean);
+      const lojaPlaca = [it.loja || "", it.placa ? `Placa ${placaFormatada(it.placa)}` : ""].filter(Boolean).join("  |  ");
+      // Com 1 código por etiqueta cada informação tem sua linha; com 2 códigos, ficam em 2 linhas mais cheias.
+      const info = cfg.layout === "separado"
+        ? [venda, ctrl, lojaPlaca].filter(Boolean)
+        : [[venda, ctrl].filter(Boolean).join("  |  "), lojaPlaca].filter(Boolean);
       const g = cfg.layout === "separado"
         ? [{ linhas: [["IMEI 1", a]], d: it.descricao, info }].concat(b ? [{ linhas: [["IMEI 2", b]], d: it.descricao, info }] : [])
         : [{ linhas: b ? [["IMEI 1", a], ["IMEI 2", b]] : [["IMEI", a]], d: it.descricao, info }];
@@ -480,7 +507,8 @@ details summary{cursor:pointer;font-weight:600}
       const li = document.createElement("li");
       const nums = document.createElement("div"); nums.className = "nums";
       for (const t of [`${i + 1}. ${f.imei1 || "—"}`, f.imei2 || "—"]) { const d = document.createElement("div"); d.textContent = t; nums.appendChild(d); }
-      const extra = [f.controle ? `Ctrl ${f.controle}` : "", f.venda ? `Venda ${f.venda}` : "", f.data ? `Post. ${f.data}` : "", f.descricao].filter(Boolean).join(" · ");
+      const extra = [f.controle ? `Ctrl ${f.controle}` : "", f.venda ? `Venda ${f.venda}` : "", f.data ? `Post. ${f.data}` : "",
+        f.loja || "", f.placa ? `Placa ${placaFormatada(f.placa)}` : "", f.descricao].filter(Boolean).join(" · ");
       if (extra) { const d = document.createElement("div"); d.className = "desc"; d.textContent = extra; nums.appendChild(d); }
       const ac = document.createElement("div"); ac.className = "linha"; ac.style.flex = "0 0 auto";
       const q = document.createElement("input"); q.type = "number"; q.min = 1; q.value = f.copias; q.setAttribute("aria-label", "Cópias");
@@ -495,7 +523,8 @@ details summary{cursor:pointer;font-weight:600}
   function previa() {
     const at = itemAtual(), usarAtual = at.imei1 || at.imei2;
     const exemplo = { imei1: "490154203237518", imei2: "356938035643809", descricao: at.descricao, copias: 1,
-      controle: at.controle || "1024", venda: at.venda || "2000008765432109", data: at.data || dataBR(hojeISO()) };
+      controle: at.controle || "1024", venda: at.venda || "2000008765432109", data: at.data || dataBR(hojeISO()),
+      loja: at.loja || "Thau Variedades", placa: at.placa || "ABC1D23" };
     const etqs = montar(usarAtual ? [at] : lista.length ? lista : [exemplo]);
     const box = $("previa"); box.innerHTML = "";
     const esc = Math.max(2.5, Math.min(5, (box.clientWidth - 24) / larguraPagina()));
@@ -565,10 +594,20 @@ details summary{cursor:pointer;font-weight:600}
   $("controle").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); $("venda").focus(); } });
   $("venda").addEventListener("keydown", (e) => {
     if (e.key !== "Enter") return;
-    e.preventDefault(); $("venda").blur();
-    $("cardConferir").scrollIntoView({ behavior: "smooth", block: "start" });
+    e.preventDefault();
+    if (!$("loja").value) $("loja").focus();
+    else if (!placaValida(placaLimpa())) $("placa").focus();
+    else { $("venda").blur(); $("cardConferir").scrollIntoView({ behavior: "smooth", block: "start" }); }
   });
   $("postagem").addEventListener("change", () => { mostrarData(); previa(); });
+  $("loja").value = ler("etq-imei-loja", "");
+  $("placa").value = ler("etq-imei-placa", ""); mostrarPlaca();
+  $("loja").addEventListener("change", () => { gravar("etq-imei-loja", $("loja").value); previa(); });
+  $("placa").addEventListener("input", () => {
+    const p = placaLimpa(); if ($("placa").value !== p) $("placa").value = p;
+    gravar("etq-imei-placa", p); mostrarPlaca(); previa();
+  });
+  $("placa").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); $("placa").blur(); $("cardConferir").scrollIntoView({ behavior: "smooth", block: "start" }); } });
   $("copias").addEventListener("input", previa);
   $("btnInverter").onclick = () => { const a = $("imei1").value; $("imei1").value = $("imei2").value; $("imei2").value = a; validar(1); validar(2); previa(); };
   $("btnLimpar").onclick = limpar;
@@ -584,7 +623,7 @@ details summary{cursor:pointer;font-weight:600}
   $("btnEsvaziar").onclick = () => { $("confirmaEsvaziar").hidden = false; };
   $("btnNaoEsvaziar").onclick = () => { $("confirmaEsvaziar").hidden = true; };
   $("btnSimEsvaziar").onclick = () => { lista = []; salvarLista(); $("confirmaEsvaziar").hidden = true; };
-  $("btnTeste").onclick = () => salvarArquivo([{ imei1: "490154203237518", imei2: "356938035643809", descricao: "TESTE", controle: "1024", venda: "2000008765432109", data: dataBR(hojeISO()), copias: cfg.layout === "par" ? cfg.colunas : 1 }], "etiqueta-teste");
+  $("btnTeste").onclick = () => salvarArquivo([{ imei1: "490154203237518", imei2: "356938035643809", descricao: "TESTE", controle: "1024", venda: "2000008765432109", data: dataBR(hojeISO()), loja: "Thau Variedades", placa: "ABC1D23", copias: cfg.layout === "par" ? cfg.colunas : 1 }], "etiqueta-teste");
   window.addEventListener("resize", previa);
 
   function mostrarFormato() { $("comoTxt").hidden = cfg.formato === "pdf"; $("comoPdf").hidden = cfg.formato !== "pdf"; }
