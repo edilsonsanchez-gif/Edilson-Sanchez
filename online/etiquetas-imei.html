@@ -236,8 +236,8 @@ body.modo-controles .app > :not(#telaControles):not(header){display:none!importa
       <div style="flex:3 1 180px"><label for="dataConsulta">Data do envio (postagem)</label><input id="dataConsulta" type="date"></div>
       <button id="btnHoje" style="flex:1 1 90px">Hoje</button>
     </div>
-    <div class="campo"><label for="buscaDia">Buscar</label>
-      <input id="buscaDia" type="search" autocomplete="off" placeholder="Controle, venda, loja ou IMEI"></div>
+    <div class="campo"><label for="buscaDia">Buscar pelo controle</label>
+      <input id="buscaDia" type="search" autocomplete="off" placeholder="Nº de controle" enterkeyhint="search"></div>
     <label class="check" style="margin:0 0 12px"><input type="checkbox" id="todasDatas"> Buscar em todas as datas</label>
     <div class="legenda" id="diaQtd" style="margin:0 0 4px;font-weight:600;color:var(--ink)"></div>
     <div class="legenda" id="salvosOnde" style="margin:0 0 10px"></div>
@@ -708,14 +708,14 @@ body.modo-controles .app > :not(#telaControles):not(header){display:none!importa
 
   // ---------- outra tela: controles por data de postagem (endereço #controles) ----------
   let pararConsulta = null;
-  // Busca: ignora acentos, maiúsculas e símbolos (# - / espaço), então "2000016" acha "#2000016318776289".
+  // Busca pelo nº de controle, exato: "1" acha só o controle 1 (ignora maiúsculas, espaços e símbolos).
   let regsTela = [];
   const normal = (t) => String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
   const soLetrasNum = (t) => normal(t).replace(/[^a-z0-9]/g, "");
   function bate(r, termo) {
     if (!termo) return true;
-    const t = normal(termo).trim(), t2 = soLetrasNum(termo);
-    return [r.controle, r.venda, r.loja, r.imei1, r.imei2, r.data, r.descricao].some((x) => normal(x).includes(t) || (t2 && soLetrasNum(x).includes(t2)));
+    const t = soLetrasNum(termo);
+    return t ? soLetrasNum(r.controle) === t : normal(r.controle).trim() === normal(termo).trim();
   }
   function desenharDia(regs, carregando) {
     if (regs) regsTela = regs;
@@ -727,7 +727,7 @@ body.modo-controles .app > :not(#telaControles):not(header){display:none!importa
     $("diaQtd").textContent = carregando ? "" : termo ? `${regsOrd.length} de ${base.length} controle(s) ${onde}` : `${base.length} controle(s) ${onde}`;
     if (carregando) { ol.innerHTML = '<li class="vazio">Carregando…</li>'; return; }
     if (!regsOrd.length) {
-      ol.innerHTML = `<li class="vazio">${termo ? "Nenhum controle encontrado com essa busca" + (todas ? "." : " nessa data. Marque “Buscar em todas as datas” para procurar nos outros dias.") : "Nenhum controle salvo com essa data de postagem."}</li>`;
+      ol.innerHTML = `<li class="vazio">${termo ? `Nenhum controle ${termo} ` + (todas ? "salvo." : "nessa data. Marque “Buscar em todas as datas” para procurar nos outros dias.") : "Nenhum controle salvo com essa data de postagem."}</li>`;
       return;
     }
     regsOrd.forEach((r, i) => {
