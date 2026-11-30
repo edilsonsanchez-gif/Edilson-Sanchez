@@ -82,11 +82,17 @@ details summary{cursor:pointer;font-weight:600}
   <div class="cols">
     <section class="card">
       <h2><span class="passo">1</span>Ler os IMEIs</h2>
-      <input id="arquivo" type="file" accept="image/*" hidden>
+      <input id="arquivo" type="file" accept="image/*" capture="environment" hidden>
+      <div id="avisoApp" class="status" hidden style="border:1px solid var(--warn);border-radius:10px;padding:10px 12px;margin:0 0 10px;color:var(--ink)">
+        <b>A câmera não abre dentro do app do Claude no Android.</b> Abra esta página no <b>Chrome</b> para a câmera abrir direto:
+        <div style="font-family:var(--mono);font-size:13px;margin:6px 0;overflow-wrap:anywhere;user-select:all" id="linkPagina">https://claude.ai/artifact/58QpXCzznBNspTAoECgPE5</div>
+        <button id="btnCopiarLink" type="button" style="min-height:36px">Copiar link</button>
+        <div style="margin-top:6px">Ou tire a foto da caixa com a câmera do celular e depois escolha essa foto aqui.</div>
+      </div>
       <input id="galeria" type="file" accept="image/*" hidden>
       <button id="btnFoto" class="principal grande">Tirar foto da caixa</button>
       <div class="linha" style="margin-top:10px"><button id="btnGaleria">Escolher foto da galeria</button></div>
-      <div id="status" class="status">Toque em <b>Tirar foto da caixa</b> e, no menu que abrir, escolha <b>Tirar Foto</b> (iPhone) ou <b>Câmera</b> (Android). Fotografe a etiqueta onde ficam os códigos de barras dos IMEIs. Também dá para digitar.</div>
+      <div id="status" class="status">Fotografe a etiqueta da caixa onde ficam os códigos de barras dos IMEIs. Se abrir um menu, escolha <b>Câmera</b> ou <b>Tirar Foto</b>. Também dá para digitar.</div>
       <div class="barra" id="barra" hidden><div></div></div>
       <div class="foto" id="fotoBox" hidden>
         <img id="miniatura" alt="Foto lida">
@@ -491,6 +497,14 @@ details summary{cursor:pointer;font-weight:600}
 
   // ---------- eventos ----------
   $("btnFoto").onclick = () => $("arquivo").click();
+  // App do Claude no Android (WebView, "; wv)" no navegador): só abre o álbum. Mostra o caminho pelo Chrome.
+  if (/Android/i.test(navigator.userAgent) && /; wv\)/.test(navigator.userAgent)) $("avisoApp").hidden = false;
+  $("btnCopiarLink").onclick = () => {
+    const link = $("linkPagina").textContent.trim();
+    const selecionar = () => { const r = document.createRange(); r.selectNodeContents($("linkPagina")); const s = getSelection(); s.removeAllRanges(); s.addRange(r); };
+    try { navigator.clipboard.writeText(link).then(() => aviso("Link copiado. Cole no Chrome."), () => { selecionar(); aviso("Link selecionado: segure e copie."); }); }
+    catch (_) { selecionar(); aviso("Link selecionado: segure e copie."); }
+  };
   $("btnGaleria").onclick = () => $("galeria").click();
   for (const id of ["arquivo", "galeria"]) $(id).onchange = (e) => { processarFoto(e.target.files[0]); e.target.value = ""; };
   [1, 2].forEach((n) => {
