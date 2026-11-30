@@ -76,7 +76,7 @@ details summary{cursor:pointer;font-weight:600}
 <div class="app">
   <header>
     <h1>Etiquetas IMEI</h1>
-    <p>Foto da caixa → IMEI 1 e IMEI 2 → arquivo de etiquetas <span id="tamanho">50×25 mm, 2 colunas</span></p>
+    <p>Foto da caixa → controle e venda → arquivo de etiquetas <span id="tamanho">50×25 mm, 2 colunas</span></p>
   </header>
 
   <div class="cols">
@@ -100,8 +100,21 @@ details summary{cursor:pointer;font-weight:600}
       </div>
     </section>
 
-    <section class="card">
-      <h2><span class="passo">2</span>Conferir</h2>
+    <section class="card" id="cardVenda">
+      <h2><span class="passo">2</span>Controle e venda</h2>
+      <div class="campo"><label for="controle">Nº de controle interno</label>
+        <input id="controle" class="imei" autocomplete="off" maxlength="20" placeholder="Ex.: 1024" enterkeyhint="next"></div>
+      <div class="campo"><label for="venda">Nº da venda</label>
+        <input id="venda" class="imei" autocomplete="off" maxlength="30" placeholder="Ex.: 2000008765432109" enterkeyhint="next"></div>
+      <div class="campo"><label for="postagem">Data de postagem</label>
+        <input id="postagem" type="date">
+        <div class="dica" id="dicaData"></div></div>
+    </section>
+  </div>
+
+  <div class="cols">
+    <section class="card" id="cardConferir" style="grid-column:1/-1">
+      <h2><span class="passo">3</span>Conferir e baixar</h2>
       <div class="campo"><label for="imei1">IMEI 1</label>
         <input id="imei1" class="imei" inputmode="numeric" autocomplete="off" maxlength="17" placeholder="15 dígitos">
         <div class="dica" id="dica1"></div></div>
@@ -218,14 +231,34 @@ details summary{cursor:pointer;font-weight:600}
     if (!Leitor.luhn(v)) { c.classList.add("invalido"); d.classList.add("warn"); d.textContent = "Dígito verificador não confere. Confira o número."; return true; }
     c.classList.add("valido"); d.classList.add("ok"); d.textContent = "IMEI válido ✓"; return true;
   }
-  const itemAtual = () => ({ imei1: digitos($("imei1").value), imei2: digitos($("imei2").value), descricao: $("descricao").value.trim(), copias: Math.max(1, parseInt($("copias").value, 10) || 1) });
+  // Data de postagem: hoje (data do aparelho), no formato do calendário (aaaa-mm-dd); na etiqueta sai dd/mm/aaaa.
+  const hojeISO = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+  const dataBR = (iso) => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || ""); return m ? `${m[3]}/${m[2]}/${m[1]}` : ""; };
+  function mostrarData() {
+    const v = $("postagem").value;
+    $("dicaData").className = "dica" + (v && v !== hojeISO() ? " warn" : "");
+    $("dicaData").textContent = !v ? "" : v === hojeISO() ? "Hoje (preenchida automaticamente)" : "Atenção: não é a data de hoje.";
+  }
+  const texto = (id) => $(id).value.replace(/\s+/g, " ").trim();
+  const itemAtual = () => ({
+    imei1: digitos($("imei1").value), imei2: digitos($("imei2").value), descricao: $("descricao").value.trim(),
+    copias: Math.max(1, parseInt($("copias").value, 10) || 1),
+    controle: texto("controle"), venda: texto("venda"), data: dataBR($("postagem").value),
+  });
   function conferir(it) {
     const a = validar(1), b = validar(2);
     if (!it.imei1) { aviso("Preencha o IMEI 1.", true); return false; }
     if (!a || !b) { aviso("Corrija o IMEI marcado em vermelho.", true); return false; }
+    if (!it.controle) { aviso("Preencha o número de controle interno.", true); $("controle").focus(); return false; }
+    if (!it.venda) { aviso("Preencha o número da venda.", true); $("venda").focus(); return false; }
+    if (!it.data) { aviso("Preencha a data de postagem.", true); $("postagem").focus(); return false; }
     return true;
   }
-  function limpar() { $("imei1").value = ""; $("imei2").value = ""; $("copias").value = "1"; validar(1); validar(2); $("fotoBox").hidden = true; previa(); }
+  function limpar() {
+    $("imei1").value = ""; $("imei2").value = ""; $("copias").value = "1"; $("controle").value = ""; $("venda").value = "";
+    if (!$("postagem").value) $("postagem").value = hojeISO();
+    validar(1); validar(2); mostrarData(); $("fotoBox").hidden = true; previa();
+  }
 
   // ---------- foto ----------
   async function processarFoto(arq) {
@@ -248,9 +281,15 @@ details summary{cursor:pointer;font-weight:600}
         b.onclick = () => { const alvo = digitos($("imei1").value) === n ? 2 : 1; $("imei" + alvo).value = n; validar(alvo); previa(); };
         chips.appendChild(b);
       });
-      st.textContent = r.imeis.length === 1 ? "Achei só 1 IMEI. Tire outra foto mais de perto ou digite o segundo." : "Pronto. Confira os números.";
+      st.textContent = r.imeis.length === 1 ? "Achei só 1 IMEI. Tire outra foto mais de perto ou digite o segundo." : "Pronto. Agora preencha o controle e a venda.";
+      if (r.imeis.length >= 2) irParaControle();
     } catch (e) { st.textContent = e.message || String(e); }
     finally { barra.hidden = true; $("btnFoto").disabled = $("btnGaleria").disabled = false; }
+  }
+
+  function irParaControle() {
+    $("cardVenda").scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
+    setTimeout(() => $("controle").focus(), 300);
   }
 
   // ---------- etiquetas ----------
@@ -258,9 +297,13 @@ details summary{cursor:pointer;font-weight:600}
     const out = [];
     for (const it of itens) {
       let a = it.imei1, b = it.imei2; if (!a && b) { a = b; b = ""; } if (!a) continue;
+      const venda = it.venda ? `Venda ${it.venda}` : "";
+      const ctrl = [it.controle ? `Ctrl ${it.controle}` : "", it.data ? `Post. ${it.data}` : ""].filter(Boolean).join("  |  ");
+      // Com 1 código por etiqueta cabem 2 linhas; com 2 códigos, tudo numa linha só.
+      const info = cfg.layout === "separado" ? [venda, ctrl].filter(Boolean) : [[venda, ctrl].filter(Boolean).join("  |  ")].filter(Boolean);
       const g = cfg.layout === "separado"
-        ? [{ linhas: [["IMEI 1", a]], d: it.descricao }].concat(b ? [{ linhas: [["IMEI 2", b]], d: it.descricao }] : [])
-        : [{ linhas: b ? [["IMEI 1", a], ["IMEI 2", b]] : [["IMEI", a]], d: it.descricao }];
+        ? [{ linhas: [["IMEI 1", a]], d: it.descricao, info }].concat(b ? [{ linhas: [["IMEI 2", b]], d: it.descricao, info }] : [])
+        : [{ linhas: b ? [["IMEI 1", a], ["IMEI 2", b]] : [["IMEI", a]], d: it.descricao, info }];
       for (let c = 0; c < (it.copias || 1); c++) out.push(...g);
     }
     return out;
@@ -271,7 +314,9 @@ details summary{cursor:pointer;font-weight:600}
   function medidas(e, W, H) {
     const topo = H * 0.08, base = H * 0.08, margem = Math.max(0.5, W * 0.03);
     let y = topo; const partes = [];
-    if (e.d) { const h = Math.max(1.5, H * 0.09); partes.push({ tipo: "texto", x: margem, y, w: W - 2 * margem, h, txt: e.d }); y += h + H * 0.03; }
+    const cab = [e.d, ...(e.info || [])].filter(Boolean);
+    const hCab = Math.max(1.5, H * (cab.length > 1 ? 0.085 : 0.09));
+    for (const t of cab) { partes.push({ tipo: "texto", x: margem, y, w: W - 2 * margem, h: hCab, txt: t }); y += hCab + H * (cab.length > 1 ? 0.02 : 0.03); }
     const n = e.linhas.length, hTxt = Math.max(1.5, H * 0.11), folga = H * 0.02, entre = H * 0.06;
     const hBarra = Math.max(2.5, (H - y - base - entre * (n - 1)) / n - hTxt - folga);
     for (const [rot, num] of e.linhas) {
@@ -370,7 +415,10 @@ details summary{cursor:pointer;font-weight:600}
     const partes = blocos.map(({ fileira, qtd: q }) => {
       let z = `^XA^PW${larguraDots()}^LL${alturaDots()}^LH0,0`;
       percorrer(fileira, (f) => {
-        if (f.tipo === "texto") z += `^FO${f.x},${f.y}^A0N,${f.h},${Math.max(8, Math.round(f.h * 0.85))}^FB${f.w},1,0,C^FD${f.txt.replace(/[\^~]/g, " ")}^FS`;
+        if (f.tipo === "texto") {
+          const h = Math.max(10, Math.min(f.h, Math.floor(f.w / (f.txt.length * 0.56)))); // fonte 0: ~0,56 da altura por letra
+          z += `^FO${f.x},${f.y + Math.floor((f.h - h) / 2)}^A0N,${h},${Math.max(8, Math.round(h * 0.85))}^FB${f.w},1,0,C^FD${f.txt.replace(/[\^~]/g, " ")}^FS`;
+        }
         else z += `^BY${f.m},3,${f.h}^FO${f.x},${f.y}^BCN,${f.h},N,N,N^FD${f.dados}^FS`;
       });
       return z + `^PQ${q},0,1,Y^XZ`;
@@ -420,7 +468,7 @@ details summary{cursor:pointer;font-weight:600}
     setTimeout(() => URL.revokeObjectURL(a.href), 4000);
     aviso(`${rotulo} com ${r.qtd} etiqueta(s) pronto.`); return true;
   }
-  const nomeArquivo = (it) => "etiquetas-imei" + (it && it.imei1 ? "-" + it.imei1.slice(-4) : "");
+  const nomeArquivo = (it) => it && it.venda ? "etiquetas-imei-venda-" + it.venda.replace(/[^\w-]+/g, "") : "etiquetas-imei" + (it && it.imei1 ? "-" + it.imei1.slice(-4) : "");
 
   // ---------- lista ----------
   function salvarLista() { gravar("etq-imei-lista", lista); desenharLista(); previa(); }
@@ -434,7 +482,8 @@ details summary{cursor:pointer;font-weight:600}
       const li = document.createElement("li");
       const nums = document.createElement("div"); nums.className = "nums";
       for (const t of [`${i + 1}. ${f.imei1 || "—"}`, f.imei2 || "—"]) { const d = document.createElement("div"); d.textContent = t; nums.appendChild(d); }
-      if (f.descricao) { const d = document.createElement("div"); d.className = "desc"; d.textContent = f.descricao; nums.appendChild(d); }
+      const extra = [f.controle ? `Ctrl ${f.controle}` : "", f.venda ? `Venda ${f.venda}` : "", f.data ? `Post. ${f.data}` : "", f.descricao].filter(Boolean).join(" · ");
+      if (extra) { const d = document.createElement("div"); d.className = "desc"; d.textContent = extra; nums.appendChild(d); }
       const ac = document.createElement("div"); ac.className = "linha"; ac.style.flex = "0 0 auto";
       const q = document.createElement("input"); q.type = "number"; q.min = 1; q.value = f.copias; q.setAttribute("aria-label", "Cópias");
       q.onchange = () => { f.copias = Math.max(1, parseInt(q.value, 10) || 1); salvarLista(); };
@@ -447,7 +496,8 @@ details summary{cursor:pointer;font-weight:600}
   // ---------- prévia ----------
   function previa() {
     const at = itemAtual(), usarAtual = at.imei1 || at.imei2;
-    const exemplo = { imei1: "490154203237518", imei2: "356938035643809", descricao: at.descricao, copias: 1 };
+    const exemplo = { imei1: "490154203237518", imei2: "356938035643809", descricao: at.descricao, copias: 1,
+      controle: at.controle || "1024", venda: at.venda || "2000008765432109", data: at.data || dataBR(hojeISO()) };
     const etqs = montar(usarAtual ? [at] : lista.length ? lista : [exemplo]);
     const box = $("previa"); box.innerHTML = "";
     const esc = Math.max(2.5, Math.min(5, (box.clientWidth - 24) / larguraPagina()));
@@ -459,7 +509,7 @@ details summary{cursor:pointer;font-weight:600}
         const e = etqs[r * cfg.colunas + c], div = document.createElement("div");
         div.className = "etq" + (e ? "" : " vazia"); div.style.width = W + "px"; div.style.height = H + "px"; div.style.fontSize = esc * 2 + "px";
         if (e) {
-          if (e.d) { const d = document.createElement("div"); d.className = "d"; d.textContent = e.d; div.appendChild(d); }
+          for (const t of [e.d, ...(e.info || [])].filter(Boolean)) { const d = document.createElement("div"); d.className = "d"; d.textContent = t; div.appendChild(d); }
           for (const [rot, num] of e.linhas) {
             const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
             JsBarcode(svg, num, { format: "CODE128", width: 2, height: 50, displayValue: false, margin: 0 });
@@ -510,28 +560,37 @@ details summary{cursor:pointer;font-weight:600}
   [1, 2].forEach((n) => {
     const c = $("imei" + n);
     c.addEventListener("input", () => { validar(n); previa(); if (n === 1 && digitos(c.value).length === 15 && document.activeElement === c) $("imei2").focus(); });
-    c.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); if (n === 1) $("imei2").focus(); else $("btnPdf").click(); } });
+    c.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); if (n === 1) $("imei2").focus(); else irParaControle(); } });
   });
   $("descricao").addEventListener("input", previa);
+  for (const id of ["controle", "venda"]) $(id).addEventListener("input", previa);
+  $("controle").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); $("venda").focus(); } });
+  $("venda").addEventListener("keydown", (e) => {
+    if (e.key !== "Enter") return;
+    e.preventDefault(); $("venda").blur();
+    $("cardConferir").scrollIntoView({ behavior: "smooth", block: "start" });
+  });
+  $("postagem").addEventListener("change", () => { mostrarData(); previa(); });
   $("copias").addEventListener("input", previa);
   $("btnInverter").onclick = () => { const a = $("imei1").value; $("imei1").value = $("imei2").value; $("imei2").value = a; validar(1); validar(2); previa(); };
   $("btnLimpar").onclick = limpar;
   $("btnPdf").onclick = async () => { const it = itemAtual(); if (conferir(it) && await salvarArquivo([it], nomeArquivo(it))) { limpar(); $("status").textContent = "Arquivo gerado. Pode fotografar a próxima caixa."; } };
   $("btnAdd").onclick = () => {
     const it = itemAtual(); if (!conferir(it)) return;
-    const repetido = lista.some((f) => f.imei1 === it.imei1 || f.imei2 === it.imei1);
+    const repetido = lista.some((f) => f.imei1 === it.imei1 || f.imei2 === it.imei1 || (it.venda && f.venda === it.venda));
     lista.push(it); salvarLista(); limpar();
-    aviso(repetido ? "Adicionado. Atenção: esse IMEI já estava na lista." : "Adicionado à lista.");
+    aviso(repetido ? "Adicionado. Atenção: esse IMEI ou essa venda já estava na lista." : "Adicionado à lista.");
     $("status").textContent = "Pode fotografar a próxima caixa.";
   };
   $("btnPdfLista").onclick = async () => { if (await salvarArquivo(lista, "etiquetas-imei-lista")) aviso("Arquivo da lista pronto. Esvazie a lista depois de imprimir."); };
   $("btnEsvaziar").onclick = () => { $("confirmaEsvaziar").hidden = false; };
   $("btnNaoEsvaziar").onclick = () => { $("confirmaEsvaziar").hidden = true; };
   $("btnSimEsvaziar").onclick = () => { lista = []; salvarLista(); $("confirmaEsvaziar").hidden = true; };
-  $("btnTeste").onclick = () => salvarArquivo([{ imei1: "490154203237518", imei2: "356938035643809", descricao: "TESTE", copias: cfg.layout === "par" ? cfg.colunas : 1 }], "etiqueta-teste");
+  $("btnTeste").onclick = () => salvarArquivo([{ imei1: "490154203237518", imei2: "356938035643809", descricao: "TESTE", controle: "1024", venda: "2000008765432109", data: dataBR(hojeISO()), copias: cfg.layout === "par" ? cfg.colunas : 1 }], "etiqueta-teste");
   window.addEventListener("resize", previa);
 
   function mostrarFormato() { $("comoTxt").hidden = cfg.formato === "pdf"; $("comoPdf").hidden = cfg.formato !== "pdf"; }
+  $("postagem").value = hojeISO(); mostrarData();
   mostrarFormato(); desenharLista(); previa();
 })();
 </script>
