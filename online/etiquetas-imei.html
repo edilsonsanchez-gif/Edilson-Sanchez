@@ -76,7 +76,7 @@ details summary{cursor:pointer;font-weight:600}
 <div class="app">
   <header>
     <h1>Etiquetas IMEI</h1>
-    <p>Foto da caixa → controle e venda → arquivo de etiquetas <span id="tamanho">50×25 mm, 2 colunas</span></p>
+    <p>Foto da caixa → IMEIs → controle e venda → arquivo de etiquetas <span id="tamanho">50×25 mm, 2 colunas</span></p>
   </header>
 
   <div class="cols">
@@ -100,21 +100,8 @@ details summary{cursor:pointer;font-weight:600}
       </div>
     </section>
 
-    <section class="card" id="cardVenda">
-      <h2><span class="passo">2</span>Controle e venda</h2>
-      <div class="campo"><label for="controle">Nº de controle interno</label>
-        <input id="controle" class="imei" autocomplete="off" maxlength="20" placeholder="Ex.: 1024" enterkeyhint="next"></div>
-      <div class="campo"><label for="venda">Nº da venda</label>
-        <input id="venda" class="imei" autocomplete="off" maxlength="30" placeholder="Ex.: 2000008765432109" enterkeyhint="next"></div>
-      <div class="campo"><label for="postagem">Data de postagem</label>
-        <input id="postagem" type="date">
-        <div class="dica" id="dicaData"></div></div>
-    </section>
-  </div>
-
-  <div class="cols">
-    <section class="card" id="cardConferir" style="grid-column:1/-1">
-      <h2><span class="passo">3</span>Conferir e baixar</h2>
+    <section class="card" id="cardConferir">
+      <h2><span class="passo">2</span>Conferir e baixar</h2>
       <div class="campo"><label for="imei1">IMEI 1</label>
         <input id="imei1" class="imei" inputmode="numeric" autocomplete="off" maxlength="17" placeholder="15 dígitos">
         <div class="dica" id="dica1"></div></div>
@@ -155,6 +142,17 @@ details summary{cursor:pointer;font-weight:600}
       <button id="btnSimEsvaziar">Sim, esvaziar</button><button id="btnNaoEsvaziar">Cancelar</button>
     </div>
     <ul class="lista" id="lista"></ul>
+  </section>
+
+  <section class="card" id="cardVenda">
+    <h2><span class="passo">3</span>Controle e venda</h2>
+    <div class="campo"><label for="controle">Nº de controle interno</label>
+      <input id="controle" class="imei" autocomplete="off" maxlength="20" placeholder="Ex.: 1024" enterkeyhint="next"></div>
+    <div class="campo"><label for="venda">Nº da venda</label>
+      <input id="venda" class="imei" autocomplete="off" maxlength="30" placeholder="Ex.: 2000008765432109" enterkeyhint="next"></div>
+    <div class="campo"><label for="postagem">Data de postagem</label>
+      <input id="postagem" type="date">
+      <div class="dica" id="dicaData"></div></div>
   </section>
 
   <section class="card">
