@@ -95,6 +95,11 @@ body.modo-controles .app > :not(#telaControles):not(header){display:none!importa
   padding:calc(16px + env(safe-area-inset-top,0px)) max(16px,env(safe-area-inset-right,0px)) calc(16px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px))}
 .ampliada img{max-width:100%;max-height:80vh;border-radius:8px}
 .ampliada div{color:#fff;font-size:14px;text-align:center}
+.envio-dia{border:2px solid var(--accent);border-radius:12px;padding:12px;margin:0 0 14px;display:grid;gap:10px}
+.envio-dia h3{font-size:15px;margin:0}
+.placas{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px}
+.placas input{font-family:var(--mono);text-transform:uppercase;letter-spacing:.06em}
+.placas input.invalido{border-color:var(--bad)}
 </style>
 
 <div class="app">
@@ -236,6 +241,26 @@ body.modo-controles .app > :not(#telaControles):not(header){display:none!importa
       <div style="flex:3 1 180px"><label for="dataConsulta">Data do envio (postagem)</label><input id="dataConsulta" type="date"></div>
       <button id="btnHoje" style="flex:1 1 90px">Hoje</button>
     </div>
+    <div class="envio-dia" id="envioDia">
+      <h3 id="envioTit">Envio do dia</h3>
+      <div id="envioIndisp" class="legenda" hidden></div>
+      <div id="envioArea">
+        <label style="margin:0 0 6px">Placas dos veículos</label>
+        <div class="placas" id="placas"></div>
+        <div class="linha" style="margin-top:8px">
+          <button id="btnMaisPlaca" type="button" style="flex:0 1 auto">＋ Mais uma placa</button>
+          <button id="btnSalvarPlacas" type="button" class="principal" style="flex:1 1 140px">Salvar placas</button>
+        </div>
+        <div class="dica" id="dicaPlacas"></div>
+        <div style="margin-top:6px"><span class="rot" style="color:var(--muted)">Fotos do envio:</span> <span class="selo falta" id="envioSelo">sem foto</span></div>
+        <div class="linha" id="envioBotoes" style="margin-top:8px">
+          <button id="btnEnvioCamera" type="button" class="principal">Tirar foto</button>
+          <button id="btnEnvioGaleria" type="button">Anexar da galeria</button>
+        </div>
+        <div class="legenda" id="envioStatus" style="margin:4px 0 0"></div>
+        <div class="fotos" id="envioFotos"></div>
+      </div>
+    </div>
     <div class="campo"><label for="buscaDia">Buscar pelo controle</label>
       <input id="buscaDia" type="search" autocomplete="off" placeholder="Nº de controle" enterkeyhint="search"></div>
     <label class="check" style="margin:0 0 12px"><input type="checkbox" id="todasDatas"> Buscar em todas as datas</label>
@@ -248,6 +273,8 @@ body.modo-controles .app > :not(#telaControles):not(header){display:none!importa
 <div id="ampliada" class="ampliada" hidden role="dialog" aria-label="Foto do pacote"><img id="ampliadaImg" alt="Foto do pacote"><div id="ampliadaTxt"></div><button id="btnFecharFoto">Fechar</button></div>
 <input id="fotoCamera" type="file" accept="image/*" capture="environment" hidden>
 <input id="fotoGaleria" type="file" accept="image/*" multiple hidden>
+<input id="envioCamera" type="file" accept="image/*" capture="environment" hidden>
+<input id="envioGaleria" type="file" accept="image/*" multiple hidden>
 
 <script>window.LEITOR_BASE = "vendor/"; window.LEITOR_SEM_OCR = true; // aqui só códigos de barras</script>
 <script src="vendor/zxing-wasm-reader.js"></script>
@@ -872,8 +899,125 @@ body.modo-controles .app > :not(#telaControles):not(header){display:none!importa
   $("ampliada").onclick = (e) => { if (e.target === $("ampliada")) $("ampliada").hidden = true; };
   document.addEventListener("keydown", (e) => { if (e.key === "Escape") $("ampliada").hidden = true; });
   for (const inp of ["fotoCamera", "fotoGaleria"]) $(inp).onchange = (e) => { const fs = [...e.target.files]; e.target.value = ""; anexarFotos(fs); };
+  // ---------- envio do dia: placas dos veículos e até 5 fotos, ligados à data de postagem ----------
+  // Documento "envios/<aaaa-mm-dd>" com { data, placas: [...], fotos: [{id, em}] }.
+  const MAX_FOTOS_ENVIO = 5, PLACAS_INICIAIS = 4, MAX_PLACAS = 12;
+  let envioAtual = null, pararEnvio = null, envioIso = "", enviandoEnvio = false, placasEditando = false;
+  const placaLimpa = (t) => String(t || "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 7);
+  const placaValida = (p) => /^[A-Z]{3}[0-9][A-Z0-9][0-9]{2}$/.test(p);
+  const placaBonita = (p) => (/^[A-Z]{3}[0-9]{4}$/.test(p) ? p.slice(0, 3) + "-" + p.slice(3) : p);
+  function camposPlacas(lista) {
+    const box = $("placas"); box.innerHTML = "";
+    const n = Math.min(MAX_PLACAS, Math.max(PLACAS_INICIAIS, lista.length));
+    for (let i = 0; i < n; i++) {
+      const inp = document.createElement("input"); inp.className = "placa"; inp.maxLength = 8; inp.autocomplete = "off";
+      inp.placeholder = `Placa ${i + 1}`; inp.setAttribute("aria-label", `Placa ${i + 1}`); inp.setAttribute("autocapitalize", "characters");
+      inp.value = lista[i] ? placaBonita(lista[i]) : "";
+      inp.addEventListener("input", () => { placasEditando = true; const p = placaLimpa(inp.value); inp.classList.toggle("invalido", !!p && p.length >= 7 && !placaValida(p)); });
+      box.appendChild(inp);
+    }
+    $("btnMaisPlaca").hidden = n >= MAX_PLACAS;
+  }
+  function desenharEnvio() {
+    const todas = $("todasDatas").checked, dia = dataBR(envioIso);
+    $("envioTit").textContent = dia ? `Envio do dia ${dia}` : "Envio do dia";
+    const indisp = !banco ? "Para ligar placas e fotos à data, abra a página no claude.ai com a sua conta."
+      : todas ? "Desmarque “Buscar em todas as datas” para ver as placas e fotos de um dia." : !envioIso ? "Escolha a data acima." : "";
+    $("envioIndisp").textContent = indisp; $("envioIndisp").hidden = !indisp; $("envioArea").hidden = !!indisp;
+    if (indisp) return;
+    if (!placasEditando) camposPlacas((envioAtual && envioAtual.placas) || []);
+    const fotos = (envioAtual && Array.isArray(envioAtual.fotos)) ? envioAtual.fotos : [];
+    $("envioSelo").className = "selo " + (fotos.length ? "ok" : "falta");
+    $("envioSelo").textContent = fotos.length ? `${fotos.length} de ${MAX_FOTOS_ENVIO} foto(s)` : "sem foto";
+    const podeFoto = !!arquivos && !enviandoEnvio && fotos.length < MAX_FOTOS_ENVIO;
+    $("btnEnvioCamera").disabled = $("btnEnvioGaleria").disabled = !podeFoto;
+    $("envioStatus").textContent = !arquivos ? "Só quem edita a página pode anexar fotos." : enviandoEnvio ? "Enviando foto…"
+      : fotos.length >= MAX_FOTOS_ENVIO ? `Limite de ${MAX_FOTOS_ENVIO} fotos. Remova uma para anexar outra.` : "";
+    const grade = $("envioFotos"); grade.innerHTML = "";
+    for (const f of fotos) {
+      const fig = document.createElement("figure");
+      const b = document.createElement("button"); b.type = "button"; b.className = "foto-btn"; b.setAttribute("aria-label", "Ampliar foto do envio");
+      const img = document.createElement("img"); img.loading = "lazy"; img.alt = "Foto do envio de " + dia; img.src = fotoUrl(f.id);
+      img.onerror = () => { b.textContent = "foto indisponível"; };
+      b.appendChild(img);
+      b.onclick = () => { $("ampliadaImg").src = fotoUrl(f.id); $("ampliadaTxt").textContent = [`Envio do dia ${dia}`, f.em ? "foto " + hora(f.em) : ""].filter(Boolean).join(" · "); $("ampliada").hidden = false; $("btnFecharFoto").focus(); };
+      const cap = document.createElement("figcaption");
+      const h = document.createElement("span"); h.textContent = f.em ? hora(f.em) : ""; cap.appendChild(h);
+      if (arquivos) {
+        const rem = document.createElement("button"); rem.type = "button"; rem.textContent = "Remover";
+        rem.onclick = () => {
+          if (!rem.classList.contains("confirma")) { rem.classList.add("confirma"); rem.textContent = "Confirmar?"; setTimeout(() => { rem.classList.remove("confirma"); rem.textContent = "Remover"; }, 4000); return; }
+          removerFotoEnvio(f.id);
+        };
+        cap.appendChild(rem);
+      }
+      fig.append(b, cap); grade.appendChild(fig);
+    }
+  }
+  function carregarEnvio() {
+    if (pararEnvio) { pararEnvio(); pararEnvio = null; }
+    envioIso = $("todasDatas").checked ? "" : $("dataConsulta").value; envioAtual = null; placasEditando = false;
+    if (!banco || !envioIso) { desenharEnvio(); return; }
+    desenharEnvio();
+    pararEnvio = banco.collection("envios").doc(envioIso).onSnapshot((d) => { envioAtual = d.exists ? d.data() : null; desenharEnvio(); },
+      () => { $("envioIndisp").textContent = "As placas e fotos do dia não estão disponíveis agora."; $("envioIndisp").hidden = false; });
+  }
+  async function salvarNoEnvio(mudar) {
+    // lê o documento do dia, aplica a mudança e grava (cria se ainda não existe)
+    const ref = banco.collection("envios").doc(envioIso), atual = await ref.get();
+    const base = atual.exists ? atual.data() : { data: dataBR(envioIso), placas: [], fotos: [] };
+    const novo = mudar({ placas: Array.isArray(base.placas) ? base.placas : [], fotos: Array.isArray(base.fotos) ? base.fotos : [] });
+    if (atual.exists) await ref.update({ ...novo, atualizadoEm: Date.now() });
+    else await ref.set({ data: dataBR(envioIso), ...novo, atualizadoEm: Date.now() });
+  }
+  async function salvarPlacas() {
+    const valores = [...document.querySelectorAll("#placas .placa")].map((i) => placaLimpa(i.value)).filter(Boolean);
+    const erradas = valores.filter((p) => !placaValida(p));
+    if (erradas.length) { $("dicaPlacas").className = "dica bad"; $("dicaPlacas").textContent = `Confira: ${erradas.join(", ")} (use ABC1D23 ou ABC-1234).`; return; }
+    const unicas = [...new Set(valores)];
+    $("btnSalvarPlacas").disabled = true;
+    try {
+      await salvarNoEnvio((e) => ({ placas: unicas, fotos: e.fotos }));
+      placasEditando = false; $("dicaPlacas").className = "dica ok";
+      $("dicaPlacas").textContent = unicas.length ? `${unicas.length} placa(s) ligada(s) ao dia ${dataBR(envioIso)} ✓` : `Placas apagadas do dia ${dataBR(envioIso)}.`;
+    } catch (e) { $("dicaPlacas").className = "dica bad"; $("dicaPlacas").textContent = "Não consegui salvar as placas. Tente de novo." + (e && e.code ? ` (código: ${e.code})` : ""); }
+    finally { $("btnSalvarPlacas").disabled = false; }
+  }
+  async function anexarFotosEnvio(lista) {
+    if (!lista.length) { aviso("Nenhuma foto chegou do celular. Tente escolher de novo.", true); return; }
+    if (!banco || !arquivos || !envioIso) return;
+    const ja = (envioAtual && Array.isArray(envioAtual.fotos)) ? envioAtual.fotos.length : 0, cabem = MAX_FOTOS_ENVIO - ja;
+    if (cabem <= 0) { aviso(`O dia já tem ${MAX_FOTOS_ENVIO} fotos. Remova uma para anexar outra.`, true); return; }
+    const sobra = lista.length - cabem; lista = lista.slice(0, cabem);
+    enviandoEnvio = true; desenharEnvio();
+    const novas = [];
+    try { for (const f of lista) { const p = await prepararFoto(f); const up = await subir(p.blob, p.tipo); novas.push({ id: up.id, em: Date.now() }); } }
+    catch (e) { aviso((novas.length ? `${novas.length} foto(s) salva(s). ` : "") + "Não consegui enviar a foto." + (e && (e.code || e.name) ? ` (código: ${e.code || e.name})` : ""), true); }
+    try {
+      if (novas.length) {
+        await salvarNoEnvio((e) => ({ placas: e.placas, fotos: e.fotos.concat(novas).slice(0, MAX_FOTOS_ENVIO) }));
+        aviso(`${novas.length} foto(s) anexada(s) ao envio de ${dataBR(envioIso)}.` + (sobra > 0 ? ` ${sobra} ficaram de fora (limite de ${MAX_FOTOS_ENVIO}).` : ""), sobra > 0);
+      }
+    } catch (e) { aviso("A foto foi enviada, mas não consegui ligar à data. Tente de novo." + (e && e.code ? ` (código: ${e.code})` : ""), true); }
+    finally { enviandoEnvio = false; desenharEnvio(); }
+  }
+  async function removerFotoEnvio(fotoId) {
+    try { await salvarNoEnvio((e) => ({ placas: e.placas, fotos: e.fotos.filter((f) => f.id !== fotoId) })); arquivos.delete(fotoId).catch(() => {}); aviso("Foto removida."); }
+    catch (_) { aviso("Não consegui remover a foto.", true); }
+  }
+  $("btnMaisPlaca").onclick = () => {
+    const atuais = [...document.querySelectorAll("#placas .placa")].map((i) => placaLimpa(i.value));
+    placasEditando = true; camposPlacas(atuais.concat([""]));
+    const ins = document.querySelectorAll("#placas .placa"); ins[ins.length - 1].focus();
+  };
+  $("btnSalvarPlacas").onclick = salvarPlacas;
+  $("btnEnvioCamera").onclick = () => $("envioCamera").click();
+  $("btnEnvioGaleria").onclick = () => $("envioGaleria").click();
+  for (const inp of ["envioCamera", "envioGaleria"]) $(inp).onchange = (e) => { const fs = [...e.target.files]; e.target.value = ""; anexarFotosEnvio(fs); };
+
   function consultarDia() {
     if (pararConsulta) { pararConsulta(); pararConsulta = null; }
+    if (envioIso !== ($("todasDatas").checked ? "" : $("dataConsulta").value) || !pararEnvio) carregarEnvio();
     const todas = $("todasDatas").checked, dia = dataBR($("dataConsulta").value);
     $("dataConsulta").disabled = $("btnHoje").disabled = todas;
     if (!todas && !dia) { desenharDia([], false); return; }
@@ -893,7 +1037,10 @@ body.modo-controles .app > :not(#telaControles):not(header){display:none!importa
     document.body.classList.toggle("modo-controles", controles);
     $("telaControles").hidden = !controles;
     if (controles) { if (!$("dataConsulta").value) $("dataConsulta").value = hojeISO(); consultarDia(); window.scrollTo(0, 0); }
-    else if (pararConsulta) { pararConsulta(); pararConsulta = null; }
+    else {
+      if (pararConsulta) { pararConsulta(); pararConsulta = null; }
+      if (pararEnvio) { pararEnvio(); pararEnvio = null; }
+    }
   }
   $("btnVerControles").onclick = () => { telaControles = true; mostrarTela(); };
   $("btnVoltar").onclick = () => {
