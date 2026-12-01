@@ -149,6 +149,8 @@ body.modo-controles .app > :not(#telaControles):not(header){display:none!importa
         <button id="btnPdf" class="principal">Baixar etiqueta</button>
         <button id="btnAdd">＋ Adicionar à lista</button>
       </div>
+      <button id="btnSalvarImeis" style="width:100%;margin-top:10px">Salvar IMEIs</button>
+      <p class="legenda" style="margin:6px 0 0">Salva os IMEIs lidos (com controle, venda e loja, se já estiverem preenchidos no passo 3). Dá para completar depois em “Ver controles por data”.</p>
     </section>
   </div>
 
@@ -189,8 +191,8 @@ body.modo-controles .app > :not(#telaControles):not(header){display:none!importa
     <div class="campo"><label for="postagem">Data de postagem</label>
       <input id="postagem" type="date">
       <div class="dica" id="dicaData"></div></div>
-    <button id="btnSalvarControle" class="principal grande">Salvar controle</button>
-    <p class="legenda" style="margin:8px 0 0">Etapa separada da etiqueta: preencha e salve depois de imprimir. A loja fica guardada para as próximas.</p>
+    <button id="btnSalvarControle" class="principal grande">Salvar</button>
+    <p class="legenda" style="margin:8px 0 0">Nenhum campo é obrigatório. Salva junto os IMEIs que estiverem no passo 2. A loja fica guardada para as próximas.</p>
 
     <button id="btnVerControles" style="width:100%;margin-top:10px">Ver controles por data</button>
   </section>
@@ -685,37 +687,49 @@ body.modo-controles .app > :not(#telaControles):not(header){display:none!importa
   }
 
   let substituirId = "";
-  async function salvarControle() {
+  // Salvar sem campos obrigatórios: guarda o que estiver preenchido (IMEIs, controle, venda, loja, data).
+  // O registro fica com o id do IMEI 1 (ou do controle, se não houver IMEI), para ser completado depois.
+  const vazioFora = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== "" && v != null));
+  async function salvarRegistro(btn, rotulo) {
     const it = itemAtual();
-    if (!it.loja) { aviso("Selecione a loja.", true); $("loja").focus(); return; }
-    if (!it.controle) { aviso("Preencha o número de controle interno.", true); $("controle").focus(); return; }
-    if (!it.venda) { aviso("Preencha o número da venda.", true); $("venda").focus(); return; }
-    if (!it.data) { aviso("Preencha a data de postagem.", true); $("postagem").focus(); return; }
-    const id = idCtrl(it.controle), btn = $("btnSalvarControle");
+    for (const n of [1, 2]) {
+      const v = digitos($("imei" + n).value);
+      if (v && v.length !== 15) { aviso(`O IMEI ${n} tem ${v.length} dígitos. Confira antes de salvar.`, true); $("imei" + n).focus(); return; }
+    }
+    if (!it.imei1 && !it.imei2 && !it.controle && !it.venda) { aviso("Leia os IMEIs da foto (ou preencha o controle) para salvar.", true); return; }
+    const imeiPrincipal = it.imei1 || it.imei2;
+    const id = imeiPrincipal ? "imei-" + imeiPrincipal : it.controle ? idCtrl(it.controle) : "reg-" + Date.now();
+    const novo = vazioFora({ imei1: it.imei1 || it.imei2, imei2: it.imei1 ? it.imei2 : "", controle: it.controle, venda: it.venda, loja: it.loja,
+      data: it.data || dataBR(hojeISO()) });
     let existente = null;
     try { existente = await buscarSalvo(id); } catch (_) { /* segue e tenta salvar */ }
-    if (existente && substituirId !== id) {
-      // Controle já salvo: pede um segundo toque para substituir
+    // Só pede confirmação se for trocar um controle ou venda que já estava salvo por outro diferente
+    const conflito = existente && ["controle", "venda"].some((k) => novo[k] && existente[k] && novo[k] !== existente[k]);
+    if (conflito && substituirId !== id) {
       substituirId = id; btn.classList.add("confirma");
-      btn.textContent = `Controle ${it.controle} já existe (venda ${existente.venda}). Toque de novo para substituir`;
-      setTimeout(() => { if (substituirId === id) { substituirId = ""; btn.classList.remove("confirma"); btn.textContent = "Salvar controle"; } }, 6000);
+      btn.textContent = `Já salvo com controle ${existente.controle || "—"} / venda ${existente.venda || "—"}. Toque de novo para trocar`;
+      setTimeout(() => { if (substituirId === id) { substituirId = ""; btn.classList.remove("confirma"); btn.textContent = rotulo; } }, 6000);
       return;
     }
     btn.disabled = true;
     try {
-      await gravarSalvo(id, { controle: it.controle, venda: it.venda, loja: it.loja, data: it.data,
-        salvoEm: Date.now(),
+      const base = existente ? { ...existente } : {};
+      delete base._id;
+      await gravarSalvo(id, { ...base, ...novo, salvoEm: (existente && existente.salvoEm) || Date.now(),
         fotos: existente && Array.isArray(existente.fotos) ? existente.fotos : [] });
-      aviso(`Controle ${it.controle} salvo.`);
-      $("controle").value = ""; $("venda").value = ""; previa();
-      $("controle").focus();
+      const oque = [imeiPrincipal ? "IMEIs" : "", it.controle ? "controle " + it.controle : ""].filter(Boolean).join(" e ");
+      aviso(`Salvo: ${oque || "registro"}${existente ? " (atualizado)" : ""}.`);
+      $("controle").value = ""; $("venda").value = "";
+      if (imeiPrincipal) limpar(); else previa();
+      $("status").textContent = "Salvo. Pode fotografar a próxima caixa.";
     } catch (e) {
-      aviso(e && e.code === "quota_exceeded" ? "O espaço dos controles está cheio." : "Não consegui salvar o controle. Tente de novo.", true);
+      aviso(e && e.code === "quota_exceeded" ? "O espaço de registros está cheio." : "Não consegui salvar. Tente de novo." + (e && e.code ? ` (código: ${e.code})` : ""), true);
     } finally {
-      substituirId = ""; btn.classList.remove("confirma"); btn.textContent = "Salvar controle"; btn.disabled = false;
+      substituirId = ""; btn.classList.remove("confirma"); btn.textContent = rotulo; btn.disabled = false;
     }
   }
-  $("btnSalvarControle").onclick = salvarControle;
+  $("btnSalvarControle").onclick = () => salvarRegistro($("btnSalvarControle"), "Salvar");
+  $("btnSalvarImeis").onclick = () => salvarRegistro($("btnSalvarImeis"), "Salvar IMEIs");
 
   // ---------- outra tela: controles por data de postagem (endereço #controles) ----------
   let pararConsulta = null;
@@ -746,13 +760,53 @@ body.modo-controles .app > :not(#telaControles):not(header){display:none!importa
       const n = document.createElement("span"); n.className = "num"; n.textContent = String(i + 1);
       const corpo = document.createElement("div"); corpo.className = "corpo";
       const linhas = [["Loja", r.loja], ["Controle", r.controle], ["Venda", r.venda], ["Data de postagem", r.data]];
+      if (r.imei1) linhas.push(["IMEI 1", r.imei1]); if (r.imei2) linhas.push(["IMEI 2", r.imei2]);
       for (const [rot, val] of linhas) {
         const d = document.createElement("div"); const b = document.createElement("span"); b.className = "rot"; b.textContent = rot + ": ";
         const v = document.createElement("span"); v.className = "val"; v.textContent = val || "—"; d.append(b, v); corpo.appendChild(d);
       }
+      corpo.appendChild(blocoCompletar(r));
       corpo.appendChild(blocoFotos(r));
       li.append(n, corpo); ol.appendChild(li);
     });
+  }
+
+  // ---------- completar controle, venda e loja de um registro salvo ----------
+  let editandoId = "";
+  function blocoCompletar(r) {
+    const caixa = document.createElement("div");
+    const falta = !r.controle || !r.venda || !r.loja;
+    if (editandoId !== r._id) {
+      const b = document.createElement("button"); b.type = "button"; b.style.cssText = "min-height:36px;padding:4px 12px;font-size:14px;margin-top:6px";
+      b.textContent = falta ? "Completar controle e venda" : "Editar";
+      if (falta) b.classList.add("principal");
+      b.onclick = () => { editandoId = r._id; desenharDia(null, false); };
+      caixa.appendChild(b); return caixa;
+    }
+    caixa.style.cssText = "display:grid;gap:8px;margin-top:8px;border-top:1px solid var(--line);padding-top:8px";
+    const campo = (rot, el) => { const w = document.createElement("div"); const l = document.createElement("label"); l.textContent = rot; w.append(l, el); return w; };
+    const ctrl = document.createElement("input"); ctrl.value = r.controle || ""; ctrl.placeholder = "Nº de controle"; ctrl.autocomplete = "off";
+    const venda = document.createElement("input"); venda.value = r.venda || ""; venda.placeholder = "Nº da venda"; venda.autocomplete = "off";
+    const loja = document.createElement("select");
+    for (const o of ["", "Thau Variedades", "Pepe Eletro", "Victor Variedades"]) { const op = document.createElement("option"); op.value = o; op.textContent = o || "Selecione a loja…"; loja.appendChild(op); }
+    loja.value = r.loja || ler("etq-imei-loja", "");
+    const ac = document.createElement("div"); ac.className = "acoes";
+    const ok = document.createElement("button"); ok.type = "button"; ok.className = "principal"; ok.textContent = "Salvar";
+    const cancela = document.createElement("button"); cancela.type = "button"; cancela.textContent = "Cancelar";
+    cancela.onclick = () => { editandoId = ""; desenharDia(null, false); };
+    ok.onclick = async () => {
+      ok.disabled = true;
+      try {
+        const base = { ...r }; delete base._id;
+        await gravarSalvo(r._id, { ...base, controle: ctrl.value.replace(/\s+/g, " ").trim(), venda: venda.value.replace(/\s+/g, " ").trim(), loja: loja.value });
+        editandoId = ""; aviso("Registro atualizado.");
+        if (!banco) consultarDia(); else desenharDia(null, false);
+      } catch (e) { aviso("Não consegui salvar. Tente de novo." + (e && e.code ? ` (código: ${e.code})` : ""), true); ok.disabled = false; }
+    };
+    ac.append(ok, cancela);
+    caixa.append(campo("Nº de controle interno", ctrl), campo("Nº da venda", venda), campo("Loja", loja), ac);
+    setTimeout(() => ctrl.focus(), 50);
+    return caixa;
   }
 
   // ---------- fotos do pacote (por controle) ----------
@@ -1011,7 +1065,7 @@ body.modo-controles .app > :not(#telaControles):not(header){display:none!importa
     const consulta = todas ? banco.collection("controles").orderBy("salvoEm", "desc").limit(1000) : banco.collection("controles").where("data", "==", dia).limit(1000);
     pararConsulta = consulta.onSnapshot((snap) => {
       if (!snap.metadata.fromCache) clearTimeout(espera);
-      desenharDia(snap.docs.map((d) => ({ ...d.data(), _id: d.id })).filter((r) => r.controle), false);
+      desenharDia(snap.docs.map((d) => ({ ...d.data(), _id: d.id })).filter((r) => r.controle || r.imei1 || r.venda), false);
     }, () => { clearTimeout(espera); $("listaDia").innerHTML = '<li class="vazio">Os controles não estão disponíveis agora.</li>'; });
   }
   // A troca de tela é feita direto pela página (sem histórico do navegador, que não funciona dentro do claude.ai).
