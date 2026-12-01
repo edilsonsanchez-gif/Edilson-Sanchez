@@ -105,7 +105,7 @@ body.modo-controles .app > :not(#telaControles):not(header){display:none!importa
 <div class="app">
   <header>
     <h1>Etiquetas IMEI</h1>
-    <p>Foto da caixa → IMEIs → controle e venda → arquivo de etiquetas <span id="tamanho">50×25 mm, 2 colunas</span></p>
+    <p>Foto da caixa → IMEIs → arquivo de etiquetas <span id="tamanho">50×25 mm, 2 colunas</span></p>
   </header>
 
   <div class="cols">
@@ -190,7 +190,7 @@ body.modo-controles .app > :not(#telaControles):not(header){display:none!importa
       <input id="postagem" type="date">
       <div class="dica" id="dicaData"></div></div>
     <button id="btnSalvarControle" class="principal grande">Salvar controle</button>
-    <p class="legenda" style="margin:8px 0 0">Salva loja, controle, venda, data e os IMEIs da tela. A loja fica guardada para as próximas caixas.</p>
+    <p class="legenda" style="margin:8px 0 0">Etapa separada da etiqueta: preencha e salve depois de imprimir. A loja fica guardada para as próximas.</p>
 
     <button id="btnVerControles" style="width:100%;margin-top:10px">Ver controles por data</button>
   </section>
@@ -329,16 +329,11 @@ body.modo-controles .app > :not(#telaControles):not(header){display:none!importa
     const a = validar(1), b = validar(2);
     if (!it.imei1) { aviso("Preencha o IMEI 1.", true); return false; }
     if (!a || !b) { aviso("Corrija o IMEI marcado em vermelho.", true); return false; }
-    if (!it.controle) { aviso("Preencha o número de controle interno.", true); $("controle").focus(); return false; }
-    if (!it.venda) { aviso("Preencha o número da venda.", true); $("venda").focus(); return false; }
-    if (!it.data) { aviso("Preencha a data de postagem.", true); $("postagem").focus(); return false; }
-    if (!it.loja) { aviso("Selecione a loja.", true); $("loja").focus(); return false; }
     return true;
   }
   function limpar() {
-    $("imei1").value = ""; $("imei2").value = ""; $("copias").value = "1"; $("controle").value = ""; $("venda").value = "";
-    if (!$("postagem").value) $("postagem").value = hojeISO();
-    validar(1); validar(2); mostrarData(); $("fotoBox").hidden = true; previa();
+    $("imei1").value = ""; $("imei2").value = ""; $("copias").value = "1";
+    validar(1); validar(2); $("fotoBox").hidden = true; previa();
   }
 
   // ---------- foto ----------
@@ -362,15 +357,14 @@ body.modo-controles .app > :not(#telaControles):not(header){display:none!importa
         b.onclick = () => { const alvo = digitos($("imei1").value) === n ? 2 : 1; $("imei" + alvo).value = n; validar(alvo); previa(); };
         chips.appendChild(b);
       });
-      st.textContent = r.imeis.length === 1 ? "Achei só 1 IMEI. Tire outra foto mais de perto ou digite o segundo." : "Pronto. Agora preencha o controle e a venda.";
-      if (r.imeis.length >= 2) irParaControle();
+      st.textContent = r.imeis.length === 1 ? "Achei só 1 IMEI. Tire outra foto mais de perto ou digite o segundo." : "Pronto. Confira os números e baixe a etiqueta.";
+      if (r.imeis.length >= 2) irParaBaixar();
     } catch (e) { st.textContent = e.message || String(e); }
     finally { barra.hidden = true; $("btnFoto").disabled = $("btnGaleria").disabled = false; }
   }
 
-  function irParaControle() {
-    $("cardVenda").scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
-    setTimeout(() => $("controle").focus(), 300);
+  function irParaBaixar() {
+    $("cardConferir").scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
   }
 
   // ---------- etiquetas ----------
@@ -378,13 +372,7 @@ body.modo-controles .app > :not(#telaControles):not(header){display:none!importa
     const out = [];
     for (const it of itens) {
       let a = it.imei1, b = it.imei2; if (!a && b) { a = b; b = ""; } if (!a) continue;
-      const venda = it.venda ? `Venda ${it.venda}` : "";
-      const ctrl = [it.controle ? `Ctrl ${it.controle}` : "", it.data ? `Post. ${it.data}` : ""].filter(Boolean).join("  |  ");
-      const loja = it.loja || "";
-      // Com 1 código por etiqueta cada informação tem sua linha; com 2 códigos, ficam em 2 linhas mais cheias.
-      const info = cfg.layout === "separado"
-        ? [venda, ctrl, loja].filter(Boolean)
-        : [[venda, ctrl].filter(Boolean).join("  |  "), loja].filter(Boolean);
+      const info = []; // a etiqueta leva só os IMEIs (e a descrição, se houver)
       const g = cfg.layout === "separado"
         ? [{ linhas: [["IMEI 1", a]], d: it.descricao, info }].concat(b ? [{ linhas: [["IMEI 2", b]], d: it.descricao, info }] : [])
         : [{ linhas: b ? [["IMEI 1", a], ["IMEI 2", b]] : [["IMEI", a]], d: it.descricao, info }];
@@ -552,7 +540,7 @@ body.modo-controles .app > :not(#telaControles):not(header){display:none!importa
     setTimeout(() => URL.revokeObjectURL(a.href), 4000);
     aviso(`${rotulo} com ${r.qtd} ${r.unidade || "etiqueta(s)"} pronto.`); return true;
   }
-  const nomeArquivo = (it) => it && it.venda ? "etiquetas-imei-venda-" + it.venda.replace(/[^\w-]+/g, "") : "etiquetas-imei" + (it && it.imei1 ? "-" + it.imei1.slice(-4) : "");
+  const nomeArquivo = (it) => "etiquetas-imei" + (it && it.imei1 ? "-" + it.imei1.slice(-4) : "");
 
   // ---------- lista ----------
   function salvarLista() { gravar("etq-imei-lista", lista); desenharLista(); previa(); }
@@ -566,8 +554,7 @@ body.modo-controles .app > :not(#telaControles):not(header){display:none!importa
       const li = document.createElement("li");
       const nums = document.createElement("div"); nums.className = "nums";
       for (const t of [`${i + 1}. ${f.imei1 || "—"}`, f.imei2 || "—"]) { const d = document.createElement("div"); d.textContent = t; nums.appendChild(d); }
-      const extra = [f.controle ? `Ctrl ${f.controle}` : "", f.venda ? `Venda ${f.venda}` : "", f.data ? `Post. ${f.data}` : "",
-        f.loja || "", f.descricao].filter(Boolean).join(" · ");
+      const extra = f.descricao || "";
       if (extra) { const d = document.createElement("div"); d.className = "desc"; d.textContent = extra; nums.appendChild(d); }
       const ac = document.createElement("div"); ac.className = "linha"; ac.style.flex = "0 0 auto";
       const q = document.createElement("input"); q.type = "number"; q.min = 1; q.value = f.copias; q.setAttribute("aria-label", "Cópias");
@@ -581,9 +568,7 @@ body.modo-controles .app > :not(#telaControles):not(header){display:none!importa
   // ---------- prévia ----------
   function previa() {
     const at = itemAtual(), usarAtual = at.imei1 || at.imei2;
-    const exemplo = { imei1: "490154203237518", imei2: "356938035643809", descricao: at.descricao, copias: 1,
-      controle: at.controle || "1024", venda: at.venda || "2000008765432109", data: at.data || dataBR(hojeISO()),
-      loja: at.loja || "Thau Variedades" };
+    const exemplo = { imei1: "490154203237518", imei2: "356938035643809", descricao: at.descricao, copias: 1 };
     const etqs = montar(usarAtual ? [at] : lista.length ? lista : [exemplo]);
     const box = $("previa"); box.innerHTML = "";
     const esc = Math.max(2.5, Math.min(5, (box.clientWidth - 24) / larguraPagina()));
@@ -646,7 +631,7 @@ body.modo-controles .app > :not(#telaControles):not(header){display:none!importa
   [1, 2].forEach((n) => {
     const c = $("imei" + n);
     c.addEventListener("input", () => { validar(n); previa(); if (n === 1 && digitos(c.value).length === 15 && document.activeElement === c) $("imei2").focus(); });
-    c.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); if (n === 1) $("imei2").focus(); else irParaControle(); } });
+    c.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); if (n === 1) $("imei2").focus(); else { $("imei2").blur(); irParaBaixar(); } } });
   });
   $("descricao").addEventListener("input", previa);
   for (const id of ["controle", "venda"]) $(id).addEventListener("input", previa);
@@ -671,16 +656,16 @@ body.modo-controles .app > :not(#telaControles):not(header){display:none!importa
   };
   $("btnAdd").onclick = () => {
     const it = itemAtual(); if (!conferir(it)) return;
-    const repetido = lista.some((f) => f.imei1 === it.imei1 || f.imei2 === it.imei1 || (it.venda && f.venda === it.venda));
+    const repetido = lista.some((f) => f.imei1 === it.imei1 || f.imei2 === it.imei1);
     lista.push(it); salvarLista(); limpar();
-    aviso(repetido ? "Adicionado. Atenção: esse IMEI ou essa venda já estava na lista." : "Adicionado à lista.");
+    aviso(repetido ? "Adicionado. Atenção: esse IMEI já estava na lista." : "Adicionado à lista.");
     $("status").textContent = "Pode fotografar a próxima caixa.";
   };
   $("btnPdfLista").onclick = async () => { if (await salvarArquivo(lista, "etiquetas-imei-lista")) aviso("Arquivo da lista pronto. Esvazie a lista depois de imprimir."); };
   $("btnEsvaziar").onclick = () => { $("confirmaEsvaziar").hidden = false; };
   $("btnNaoEsvaziar").onclick = () => { $("confirmaEsvaziar").hidden = true; };
   $("btnSimEsvaziar").onclick = () => { lista = []; salvarLista(); $("confirmaEsvaziar").hidden = true; };
-  $("btnTeste").onclick = () => salvarArquivo([{ imei1: "490154203237518", imei2: "356938035643809", descricao: "TESTE", controle: "1024", venda: "2000008765432109", data: dataBR(hojeISO()), loja: "Thau Variedades", copias: cfg.layout === "par" ? cfg.colunas : 1 }], "etiqueta-teste");
+  $("btnTeste").onclick = () => salvarArquivo([{ imei1: "490154203237518", imei2: "356938035643809", descricao: "TESTE", copias: cfg.layout === "par" ? cfg.colunas : 1 }], "etiqueta-teste");
   window.addEventListener("resize", previa);
 
   function mostrarFormato() { $("comoTxt").hidden = cfg.formato === "pdf"; $("comoPdf").hidden = cfg.formato !== "pdf"; }
@@ -706,7 +691,6 @@ body.modo-controles .app > :not(#telaControles):not(header){display:none!importa
     if (!it.controle) { aviso("Preencha o número de controle interno.", true); $("controle").focus(); return; }
     if (!it.venda) { aviso("Preencha o número da venda.", true); $("venda").focus(); return; }
     if (!it.data) { aviso("Preencha a data de postagem.", true); $("postagem").focus(); return; }
-    for (const n of [1, 2]) if (digitos($("imei" + n).value) && !validar(n)) { aviso("Corrija o IMEI marcado em vermelho antes de salvar.", true); return; }
     const id = idCtrl(it.controle), btn = $("btnSalvarControle");
     let existente = null;
     try { existente = await buscarSalvo(id); } catch (_) { /* segue e tenta salvar */ }
@@ -720,7 +704,7 @@ body.modo-controles .app > :not(#telaControles):not(header){display:none!importa
     btn.disabled = true;
     try {
       await gravarSalvo(id, { controle: it.controle, venda: it.venda, loja: it.loja, data: it.data,
-        imei1: it.imei1 || "", imei2: it.imei2 || "", descricao: it.descricao || "", salvoEm: Date.now(),
+        salvoEm: Date.now(),
         fotos: existente && Array.isArray(existente.fotos) ? existente.fotos : [] });
       aviso(`Controle ${it.controle} salvo.`);
       $("controle").value = ""; $("venda").value = ""; previa();
