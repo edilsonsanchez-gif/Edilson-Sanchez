@@ -1,0 +1,553 @@
+<title>Vendas ao Vivo</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@500;600;700&family=Share+Tech+Mono&display=swap">
+<style>
+/* Layout (mesmo visual da Meili): barra de status → orbe com resumo à esquerda, faturamento e lucro à direita → cartões → para onde vai o dinheiro → Ads e evolução do dia → letreiro */
+:root{
+  color-scheme:dark;
+  --bg:#03070f; --bg2:#071124; --panel:rgba(10,30,60,.35); --line:rgba(90,200,255,.28); --grid:rgba(90,200,255,.12);
+  --cyan:#4fd8ff; --cyan-soft:#8fe6ff; --text:#d8f3ff; --text2:#7d9fb8; --up:#3dffb0; --down:#ff6b8a; --warn:#ffb547;
+  --c-custo:#ffb547; --c-tarifa:#8aa4c8; --c-imposto:#4fd8ff; --c-frete:#ff8a3d; --c-outros:#5b7184; --c-ads:#b18cff; --c-lucro:#3dffb0;
+  --font:"Rajdhani",-apple-system,"Segoe UI",sans-serif; --mono:"Share Tech Mono",ui-monospace,monospace;
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{background:radial-gradient(ellipse at 30% 30%,#0b2347 0%,var(--bg2) 40%,var(--bg) 100%) fixed;background-color:var(--bg);color:var(--text);font:16px/1.4 var(--font);overflow-x:hidden}
+.mono{font-family:var(--mono);letter-spacing:.12em;text-transform:uppercase}
+.app{max-width:1400px;margin:0 auto;padding-block:18px 0;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:flex;flex-direction:column;gap:16px}
+header{display:flex;justify-content:space-between;align-items:flex-end;gap:12px 16px;flex-wrap:wrap}
+.brand{display:flex;align-items:baseline;gap:14px;border-bottom:1px solid var(--line);padding-bottom:6px;flex-wrap:wrap}
+.brand b{font-weight:700;font-size:30px;letter-spacing:.22em;color:var(--cyan);text-shadow:0 0 14px rgba(79,216,255,.6)}
+.brand span{font-size:11px;color:var(--text2)}
+.trocar{align-self:center;font-size:11px;color:var(--cyan);text-decoration:none;border:1px solid var(--cyan);padding:6px 10px;background:transparent;box-shadow:none;letter-spacing:.12em}
+.trocar:hover{background:rgba(79,216,255,.12)}
+:fullscreen,:-webkit-full-screen{background:var(--bg)}
+:fullscreen body{overflow-y:auto}
+.sbar{display:flex;gap:18px;font-size:12px;color:var(--text2);flex-wrap:wrap}
+.sbar .dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--text2);margin-right:6px}
+.on .sbar .dot{background:var(--up);box-shadow:0 0 8px var(--up);animation:blink 2s infinite}
+.lendo .sbar .dot{background:var(--warn);box-shadow:0 0 8px var(--warn)}
+@keyframes blink{50%{opacity:.35}}
+.aviso{border:1px solid var(--warn);background:rgba(255,181,71,.08);padding:12px 16px;display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
+.aviso span{min-width:0;overflow-wrap:anywhere}
+main{display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr);gap:28px;align-items:center}
+.left{display:flex;flex-direction:column;align-items:center;gap:14px;min-width:0}
+.orbwrap{position:relative;width:min(30vw,290px);aspect-ratio:1;max-width:100%;cursor:pointer;border:0;background:none;padding:0;box-shadow:none}
+.orbwrap svg{position:absolute;inset:0;width:100%;height:100%}
+.ring1{animation:spin 40s linear infinite;transform-origin:50% 50%}
+.ring2{animation:spin 25s linear infinite reverse;transform-origin:50% 50%}
+@keyframes spin{to{transform:rotate(360deg)}}
+.orb{position:absolute;inset:22%;border-radius:50%;background:radial-gradient(circle at 35% 30%,#c8ffe9 0%,#3dffb0 20%,#13a8c9 52%,#1d4fd6 78%,#0b1a55 100%);box-shadow:0 0 50px rgba(61,255,176,.45),0 0 120px rgba(40,120,255,.35),inset 0 0 40px rgba(255,255,255,.25);animation:breathe 4s ease-in-out infinite;overflow:hidden}
+.orb::after{content:"";position:absolute;inset:-30%;background:conic-gradient(from 0deg,transparent,rgba(255,255,255,.28),transparent 30%,rgba(80,200,255,.35),transparent 60%);animation:spin 6s linear infinite;mix-blend-mode:screen}
+@keyframes breathe{50%{transform:scale(1.04)}}
+.lendo .orb,.falando .orb{animation:talk .45s ease-in-out infinite alternate}
+@keyframes talk{from{transform:scale(1);filter:brightness(1)}to{transform:scale(1.08);filter:brightness(1.3)}}
+.state{font-size:13px;color:var(--cyan);min-height:18px;text-align:center}
+.caption{display:flex;gap:12px;align-items:flex-start;max-width:460px;min-height:64px}
+.caption small{font-size:10px;color:var(--text2);padding-top:7px;white-space:nowrap}
+.caption p{margin:0;font-size:21px;line-height:1.3;font-weight:600;color:var(--cyan-soft);text-shadow:0 0 12px rgba(79,216,255,.35)}
+.right{display:flex;flex-direction:column;gap:16px;min-width:0}
+.panel{border:1px solid var(--line);background:var(--panel);padding:16px 20px;position:relative;min-width:0}
+.panel::before,.panel::after{content:"";position:absolute;width:12px;height:12px;border:2px solid var(--cyan);pointer-events:none}
+.panel::before{top:-1px;left:-1px;border-right:0;border-bottom:0}
+.panel::after{bottom:-1px;right:-1px;border-left:0;border-top:0}
+.ptitle{font-size:11px;color:var(--cyan);margin:0 0 12px;font-weight:400}
+.ptitle::before{content:"◆ "}
+.hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px 24px}
+.big .k{font-family:var(--mono);font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--text2)}
+.big .v{font-family:var(--mono);font-size:clamp(30px,4.6vw,52px);line-height:1.05;color:var(--text);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.big.lucro .v{color:var(--up);text-shadow:0 0 22px rgba(61,255,176,.35)}
+.big.lucro.neg .v{color:var(--down);text-shadow:none}
+.big .s{font-family:var(--mono);font-size:13px;color:var(--text2);margin-top:4px}
+.big .s b{color:var(--text);font-weight:400}
+.alerta{grid-column:1/-1;border-left:3px solid var(--warn);background:rgba(255,181,71,.08);padding:8px 12px;font-size:15px}
+.alerta b{color:var(--warn)}
+.controls{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.seg{display:inline-flex;flex-wrap:wrap;border:1px solid var(--line)}
+.seg button{background:transparent;color:var(--text2);border:0;box-shadow:none;padding:9px 12px;font-size:12px}
+.seg button[aria-pressed="true"]{background:rgba(79,216,255,.15);color:var(--cyan)}
+button{font-family:var(--mono);text-transform:uppercase;letter-spacing:.14em;font-size:13px;border:1px solid var(--cyan);background:var(--cyan);color:#02101c;padding:10px 18px;cursor:pointer;box-shadow:0 0 18px rgba(79,216,255,.45);border-radius:0}
+button.ghost{background:transparent;color:var(--cyan);box-shadow:none}
+button[aria-pressed="true"].ghost{background:rgba(61,255,176,.12);border-color:var(--up);color:var(--up)}
+button:disabled{opacity:.4;cursor:default}
+button:focus-visible,a:focus-visible{outline:2px solid var(--cyan-soft);outline-offset:2px}
+.cards{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px}
+.card{border-top:1px solid var(--line);padding-top:8px;display:flex;flex-direction:column;gap:2px;min-width:0}
+.card .k{font-family:var(--mono);font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:var(--text2)}
+.card .v{font-family:var(--mono);font-size:26px;color:var(--text);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.card .s{font-family:var(--mono);font-size:12px;color:var(--text2)}
+.card.ruim .v{color:var(--down)}
+.barra{display:flex;height:22px;width:100%;background:rgba(3,10,22,.7);border:1px solid var(--grid);overflow:hidden}
+.barra i{display:block;height:100%;min-width:0}
+.leg{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px 16px;margin-top:12px}
+.leg div{display:flex;flex-direction:column;gap:1px;min-width:0;padding-left:12px;position:relative}
+.leg div::before{content:"";position:absolute;left:0;top:5px;width:7px;height:7px;background:var(--c,var(--text2))}
+.leg .k{font-family:var(--mono);font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:var(--text2)}
+.leg .v{font-family:var(--mono);font-size:18px;font-variant-numeric:tabular-nums}
+.leg .s{font-family:var(--mono);font-size:11px;color:var(--text2)}
+.dupla{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:16px}
+.ads{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.evol svg{width:100%;height:auto;display:block}
+.evol text{fill:var(--text2);font-family:var(--mono);font-size:11px}
+.vazio{color:var(--text2);margin:0;font-size:16px}
+.ticker{border-top:1px solid var(--line);border-bottom:1px solid var(--line);overflow:hidden;white-space:nowrap;padding:10px 0;background:rgba(3,10,22,.6)}
+.track{display:inline-block;padding-left:100%;animation:scroll 70s linear infinite;font-size:17px;font-weight:600}
+.track span{margin-right:28px}
+.track span::after{content:"◆";color:var(--cyan);margin-left:28px}
+@keyframes scroll{to{transform:translateX(-100%)}}
+details{font-size:13px;color:var(--text2)}
+details pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:240px;overflow:auto;background:rgba(3,10,22,.7);padding:10px;border:1px solid var(--line)}
+footer{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:4px 0 16px;font-size:10px;color:var(--text2)}
+@media (max-width:1000px){.cards{grid-template-columns:repeat(3,minmax(0,1fr))}.dupla{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:900px){main{grid-template-columns:minmax(0,1fr)}.orbwrap{width:min(56vw,220px)}.brand b{font-size:24px}.caption p{font-size:18px}}
+@media (max-width:600px){.hero{grid-template-columns:minmax(0,1fr)}.cards{grid-template-columns:repeat(2,minmax(0,1fr))}.ads{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (prefers-reduced-motion:reduce){.ring1,.ring2,.orb,.orb::after,.track,.on .sbar .dot{animation:none}}
+</style>
+
+<div class="app" id="app">
+  <header>
+    <div class="brand">
+      <b>VENDAS AO VIVO</b><span class="mono">Fonte: Metrizap · 3 lojas</span>
+      <a class="trocar mono" href="https://claude.ai/artifact/B1G4dFNEHccHfq8dfrbWN8" target="_blank" rel="noopener">Ir para Meili ↗</a>
+      <button type="button" class="trocar mono" id="telacheia" aria-pressed="false">⛶ Tela cheia</button>
+    </div>
+    <div class="sbar mono"><span><i class="dot"></i><span id="sis">Desconectado</span></span><span id="auto"></span><span id="relogio">--:--:--</span></div>
+  </header>
+
+  <div class="aviso" id="aviso" hidden><span id="aviso-texto"></span><button type="button" class="ghost" id="aviso-botao" hidden></button></div>
+
+  <main>
+    <div class="left">
+      <button type="button" class="orbwrap" id="orb" aria-label="Ouvir o resumo">
+        <svg viewBox="0 0 200 200" aria-hidden="true">
+          <g class="ring1"><circle cx="100" cy="100" r="96" fill="none" stroke="rgba(90,200,255,.25)" stroke-width=".6" stroke-dasharray="1 3"/></g>
+          <g class="ring2"><circle cx="100" cy="100" r="86" fill="none" stroke="rgba(90,210,255,.55)" stroke-width="1" stroke-dasharray="40 12 4 12"/></g>
+          <circle cx="100" cy="100" r="78" fill="none" stroke="rgba(90,200,255,.18)" stroke-width=".6"/>
+          <g stroke="rgba(120,220,255,.7)" stroke-width="1.2"><line x1="100" y1="0" x2="100" y2="8"/><line x1="100" y1="192" x2="100" y2="200"/><line x1="0" y1="100" x2="8" y2="100"/><line x1="192" y1="100" x2="200" y2="100"/></g>
+        </svg>
+        <span class="orb"></span>
+      </button>
+      <div class="state mono" id="status">Aguardando conexão</div>
+      <div class="caption"><small class="mono">Resumo</small><p id="caption">Clique em “Conectar ao Metrizap” para começar.</p></div>
+    </div>
+
+    <div class="right">
+      <section class="panel">
+        <h2 class="ptitle mono">Resultado · <span id="per-rot">Hoje</span></h2>
+        <div class="hero">
+          <div class="big"><div class="k">Faturamento</div><div class="v" id="fat">R$ —</div><div class="s" id="fat-s">&nbsp;</div></div>
+          <div class="big lucro" id="box-lucro"><div class="k">Lucro</div><div class="v" id="luc">R$ —</div><div class="s" id="luc-s">&nbsp;</div></div>
+          <div class="alerta" id="alerta" hidden><b>Custos zerados no Metrizap.</b> O lucro acima não desconta o preço de compra dos produtos. Cadastre os custos no menu Custos do Metrizap.</div>
+        </div>
+      </section>
+      <div class="controls">
+        <div class="seg" role="group" aria-label="Período" id="periodos">
+          <button type="button" data-p="Hoje" aria-pressed="true">Hoje</button>
+          <button type="button" data-p="Ontem" aria-pressed="false">Ontem</button>
+          <button type="button" data-p="7 dias" aria-pressed="false">7 dias</button>
+          <button type="button" data-p="30 dias" aria-pressed="false">30 dias</button>
+          <button type="button" data-p="Mês Atual" aria-pressed="false">Mês atual</button>
+          <button type="button" data-p="1 ano" aria-pressed="false">1 ano</button>
+        </div>
+        <button type="button" id="conectar">Conectar ao Metrizap</button>
+        <button type="button" class="ghost" id="agora" hidden>Atualizar agora</button>
+        <button type="button" class="ghost" id="som" aria-pressed="false">Ligar som de venda</button>
+      </div>
+    </div>
+  </main>
+
+  <section class="panel">
+    <h2 class="ptitle mono">Vendas</h2>
+    <div class="cards" id="cards"></div>
+  </section>
+
+  <section class="panel">
+    <h2 class="ptitle mono">Para onde vai o faturamento</h2>
+    <div class="barra" id="barra" role="img" aria-label="Divisão do faturamento"></div>
+    <div class="leg" id="leg"></div>
+  </section>
+
+  <div class="dupla">
+    <section class="panel">
+      <h2 class="ptitle mono">Investimento em Ads · descontado do lucro</h2>
+      <div class="ads" id="ads"><p class="vazio">Aparece depois da primeira leitura.</p></div>
+    </section>
+    <section class="panel evol">
+      <h2 class="ptitle mono">Evolução de hoje · faturamento e lucro</h2>
+      <div id="evol"><p class="vazio">O gráfico se forma a cada leitura de “Hoje”, ao longo do dia.</p></div>
+    </section>
+  </div>
+
+  <div class="ticker" aria-label="Destaques"><div class="track" id="track"><span>Conecte ao Metrizap para ver as vendas ao vivo</span></div></div>
+  <details id="diag" hidden><summary>Detalhes técnicos da última leitura (para ajuste)</summary><pre id="diag-texto"></pre></details>
+  <footer class="mono"><span>Fonte: metrizap.com/dashboard · lido pelo navegador do app Claude, a cada minuto</span><span id="ultima"></span></footer>
+</div>
+
+<script>
+(function () {
+  "use strict";
+  var URL_DASH = "https://metrizap.com/dashboard/";
+  var SERVIDOR = "host:claude_browser";
+  var INTERVALO = 60000, RECARREGAR = 5 * 60000;
+  var $ = function (id) { return document.getElementById(id); };
+  function el(tag, attrs, filhos) {
+    var e = document.createElement(tag);
+    Object.keys(attrs || {}).forEach(function (k) { if (k === "text") e.textContent = attrs[k]; else if (k === "class") e.className = attrs[k]; else if (k === "style") e.style.cssText = attrs[k]; else e.setAttribute(k, attrs[k]); });
+    (filhos || []).forEach(function (f) { if (f) e.appendChild(typeof f === "string" ? document.createTextNode(f) : f); });
+    return e;
+  }
+  function brl(n) { return (n < 0 ? "-" : "") + "R$ " + Math.abs(n).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+  function brl0(n) { return (n < 0 ? "-" : "") + "R$ " + Math.round(Math.abs(n)).toLocaleString("pt-BR"); }
+  function pct(n) { return n.toLocaleString("pt-BR", { maximumFractionDigits: 2 }) + "%"; }
+  function z(n) { return String(n).padStart(2, "0"); }
+  function hhmm(d) { return z(d.getHours()) + ":" + z(d.getMinutes()); }
+  function hojeISO() { var d = new Date(); return d.getFullYear() + "-" + z(d.getMonth() + 1) + "-" + z(d.getDate()); }
+  function esperar(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+
+  var estado = { mcp: null, tabId: null, conectado: false, lendo: false, proxima: 0, ultRecarga: 0, periodo: "Hoje", periodoAplicado: null, dados: null, ultima: null, log: [] };
+  try { var p0 = localStorage.getItem("vav-periodo"); if (p0) estado.periodo = p0; } catch (e) {}
+  var historico = [];
+  try { var h = JSON.parse(localStorage.getItem("vav-hist") || "null"); if (h && h.dia === hojeISO()) historico = h.pontos || []; } catch (e) {}
+  function salvarHist() { try { localStorage.setItem("vav-hist", JSON.stringify({ dia: hojeISO(), pontos: historico.slice(-900) })); } catch (e) {} }
+  function registrar(msg) { estado.log.push(hhmm(new Date()) + " " + msg); estado.log = estado.log.slice(-12); }
+
+  // ---------- Avisos ----------
+  function aviso(texto, botao, acao) {
+    $("aviso").hidden = !texto; $("aviso-texto").textContent = texto || "";
+    var b = $("aviso-botao"); b.hidden = !botao; if (botao) { b.textContent = botao; b.onclick = acao; }
+  }
+  var ERROS = {
+    server_not_connected: "Este painel lê o Metrizap pelo navegador do app Claude. Abra-o no app Claude do computador (Artefatos → Vendas ao Vivo).",
+    capability_disabled: "Este painel só funciona dentro do app Claude do computador.",
+    capability_removed: "Este painel só funciona dentro do app Claude do computador.",
+    not_granted: "Este painel só funciona dentro do app Claude do computador.",
+    not_in_manifest: "O uso do navegador foi recusado para este painel. Permita no menu Permissões do artefato e clique em Tentar de novo.",
+    approval_required: "O painel precisa da sua permissão para usar o navegador do app Claude.",
+    cancelled: "O uso do navegador foi recusado. Clique em Tentar de novo para permitir.",
+    blocked_by_policy: "A sua organização bloqueou o uso do navegador por aqui."
+  };
+  function descreverErro(e) {
+    if (!e) return "erro desconhecido";
+    var partes = [e.code || "erro"];
+    if (e.message) partes.push(String(e.message).slice(0, 300));
+    return partes.join(": ");
+  }
+
+  // ---------- Navegador do app Claude ----------
+  function chamar(tool, input) {
+    var limpo = {};
+    Object.keys(input || {}).forEach(function (k) { if (input[k] !== undefined && input[k] !== null) limpo[k] = input[k]; });
+    return estado.mcp.callTool(SERVIDOR, tool, limpo, { cache: false });
+  }
+  function textoDe(res) {
+    var partes = [];
+    (res && res.content || []).forEach(function (c) { if (c && c.type === "text" && typeof c.text === "string") partes.push(c.text); });
+    if (partes.length) return partes.join("\n");
+    var p = res && res.payload, maior = "";
+    if (typeof p === "string") return p;
+    (function busca(o, n) { if (!o || n > 4) return; if (typeof o === "string") { if (o.length > maior.length) maior = o; return; } if (typeof o === "object") Object.keys(o).forEach(function (k) { busca(o[k], n + 1); }); })(p, 0);
+    return maior;
+  }
+  function achaTab(res) {
+    var achado = null;
+    (function busca(o, n) {
+      if (!o || n > 4 || achado !== null) return;
+      if (typeof o === "object") Object.keys(o).forEach(function (k) {
+        if (achado !== null) return;
+        if (/^tab_?id$/i.test(k) && (typeof o[k] === "number" || typeof o[k] === "string")) achado = o[k]; else busca(o[k], n + 1);
+      });
+    })(res && res.payload, 0);
+    if (achado === null) { var m = /tab\s*_?id["'\s:=]+["']?([\w-]+)/i.exec(textoDe(res)); if (m) achado = /^\d+$/.test(m[1]) ? Number(m[1]) : m[1]; }
+    return achado;
+  }
+  function abrirDashboard() {
+    estado.ultRecarga = Date.now(); estado.periodoAplicado = null;
+    if (estado.tabId !== null) {
+      return chamar("navigate", { url: URL_DASH, tabId: estado.tabId }).catch(function (e) {
+        if (e && e.code === "tool_error") { estado.tabId = null; return abrirDashboard(); }
+        throw e;
+      });
+    }
+    return chamar("preview_start", { url: URL_DASH }).then(function (r) { estado.tabId = achaTab(r); registrar("aba aberta (" + estado.tabId + ")"); });
+  }
+  function lerTexto() { return chamar("get_page_text", { tabId: estado.tabId === null ? undefined : estado.tabId }).then(textoDe); }
+
+  // Clica no botão de período da própria página do Metrizap (Hoje, Ontem, 7 dias...).
+  function aplicarPeriodo() {
+    if (estado.periodoAplicado === estado.periodo) return Promise.resolve();
+    var alvo = estado.periodo;
+    return chamar("find", { query: "botão \"" + alvo + "\" no seletor de período, ao lado de Hoje / Ontem / 7 dias / 30 dias / Mês Atual / 1 ano", tabId: estado.tabId === null ? undefined : estado.tabId })
+      .then(function (r) {
+        var t = textoDe(r) + " " + JSON.stringify((r && r.payload) || "");
+        var m = /\b(ref_\d+)\b/.exec(t) || /ref["'\s:=]+["']?([\w-]+)/i.exec(t);
+        if (!m) throw { code: "sem_ref", message: "não achei o botão “" + alvo + "” na página. Resposta: " + t.slice(0, 200) };
+        return chamar("computer", { action: "left_click", ref: m[1], tabId: estado.tabId === null ? undefined : estado.tabId });
+      })
+      .then(function () { estado.periodoAplicado = alvo; registrar("período " + alvo + " aplicado"); return esperar(2500); })
+      .catch(function (e) { registrar("período falhou: " + descreverErro(e)); estado.periodoAplicado = "?"; estado.erroPeriodo = descreverErro(e); });
+  }
+
+  // ---------- Leitura do dashboard ----------
+  var DIN = "(-?\\s*R\\$\\s*-?\\s*[\\d.]+,\\d{2})";
+  function num(s) { if (s === undefined || s === null) return null; var neg = /-/.test(s); var v = parseFloat(String(s).replace(/[^\d,]/g, "").replace(",", ".")); return isNaN(v) ? null : (neg ? -v : v); }
+  function pega(t, re, i) { var m = re.exec(t); return m ? m[i || 1] : null; }
+  function interpretar(bruto) {
+    var t = bruto.replace(/[  ]/g, " ").replace(/\s+/g, " ");
+    var d = {};
+    var mf = new RegExp("Faturamento\\s*" + DIN + "\\s*(?:[↗↘▲▼+-]?\\s*([\\d.,]+)\\s*%)?", "i").exec(t);
+    d.faturamento = mf ? num(mf[1]) : null; d.fatVar = mf && mf[2] ? num(mf[2]) : null;
+    var ml = new RegExp("Lucro\\s*" + DIN + "\\s*(?:\\(\\s*(-?[\\d.,]+)\\s*%\\s*\\))?\\s*(?:[↗↘▲▼+-]?\\s*([\\d.,]+)\\s*%)?", "i").exec(t);
+    d.lucro = ml ? num(ml[1]) : null; d.margem = ml && ml[2] ? num(ml[2]) : null; d.lucVar = ml && ml[3] ? num(ml[3]) : null;
+    var mv = /Vendas\s*(\d+)\s*(?:[↗↘▲▼+-]?\s*([\d.,]+)\s*%)?\s*\(\s*(\d+)\s*unidades?\s*\)/i.exec(t);
+    d.vendas = mv ? Number(mv[1]) : null; d.vendasVar = mv && mv[2] ? num(mv[2]) : null; d.unidades = mv ? Number(mv[3]) : null;
+    d.ticket = num(pega(t, new RegExp("Ticket m[ée]dio\\s*" + DIN, "i")));
+    d.lucroMedio = num(pega(t, new RegExp("Lucro m[ée]dio\\s*" + DIN, "i")));
+    var mc = /Canceladas\s*(\d+)\s*\(\s*(R\$\s*[\d.]+,\d{2})\s*\)/i.exec(t); d.canceladas = mc ? Number(mc[1]) : null; d.canceladasValor = mc ? num(mc[2]) : null;
+    var md = /Devolvidas\s*(\d+)\s*\(\s*(R\$\s*[\d.]+,\d{2})\s*\)/i.exec(t); d.devolvidas = md ? Number(md[1]) : null; d.devolvidasValor = md ? num(md[2]) : null;
+    [["custos", "Custos"], ["tarifas", "Tarifas"], ["impostos", "Impostos"], ["frete", "Frete"], ["outros", "Outros"]].forEach(function (x) {
+      var m = new RegExp(x[1] + "\\s*" + DIN + "\\s*(?:\\(\\s*([\\d.,]+)\\s*%\\s*\\))?", "i").exec(t);
+      d[x[0]] = m ? num(m[1]) : null; d[x[0] + "Pct"] = m && m[2] ? num(m[2]) : null;
+    });
+    // Ads: rótulo e valor lado a lado, ou cabeçalho da tabela e depois a linha de valores
+    var ads = {};
+    var tab = /Investimento\s*Receita\s*ROAS\s*ACOS\s*TACOS\s*Vendas\s*Cliques\s*(R\$\s*[\d.]+,\d{2})\s*(R\$\s*[\d.]+,\d{2})\s*([\d.,]+)\s*x\s*([\d.,]+)\s*%\s*([\d.,]+)\s*%\s*(\d+)\s*([\d.]+)/i.exec(t);
+    if (tab) ads = { inv: num(tab[1]), receita: num(tab[2]), roas: num(tab[3]), acos: num(tab[4]), tacos: num(tab[5]), vendas: Number(tab[6]), cliques: Number(tab[7].replace(/\./g, "")) };
+    else {
+      ads.inv = num(pega(t, new RegExp("Investimento\\s*" + DIN, "i")));
+      ads.receita = num(pega(t, new RegExp("Receita\\s*" + DIN, "i")));
+      ads.roas = num(pega(t, /ROAS\s*([\d.,]+)\s*x/i)); ads.acos = num(pega(t, /\bACOS\s*([\d.,]+)\s*%/i)); ads.tacos = num(pega(t, /TACOS\s*([\d.,]+)\s*%/i));
+      var cl = pega(t, /Cliques\s*([\d.]+)/i); ads.cliques = cl ? Number(cl.replace(/\./g, "")) : null;
+    }
+    d.ads = ads;
+    d.lojas = ["TAVI_STORE", "EMPIRE_ELETRO", "ELETRO_PEPE"].filter(function (l) { return t.indexOf(l) >= 0; });
+    d.aoVivo = /Ao vivo/i.test(t);
+    return d;
+  }
+  function pareceLogin(t) { return !/Faturamento/i.test(t) && /(senha|entrar|login|acessar|e-?mail)/i.test(t); }
+
+  function ler(opts) {
+    if (!estado.mcp || estado.lendo) return;
+    opts = opts || {};
+    estado.lendo = true; estado.proxima = Date.now() + INTERVALO; estado.erroPeriodo = null; render();
+    var texto = "";
+    var precisaAbrir = estado.tabId === null || opts.recarregar || Date.now() - estado.ultRecarga > RECARREGAR;
+    var passo = precisaAbrir ? abrirDashboard().then(function () { return esperar(3500); }) : Promise.resolve();
+    var tentativas = 0;
+    function tentar() {
+      return lerTexto().then(function (tx) {
+        texto = tx; tentativas++;
+        var d = interpretar(texto);
+        if (d.faturamento === null && tentativas < 4 && !pareceLogin(texto)) return esperar(2500).then(tentar);
+        return d;
+      });
+    }
+    passo.then(function () { return estado.periodoAplicado === estado.periodo ? null : tentar().then(function (d) { if (d.faturamento === null) return; return aplicarPeriodo(); }); })
+      .then(tentar)
+      .then(function (d) {
+        $("diag").hidden = false;
+        $("diag-texto").textContent = "Registro:\n" + estado.log.join("\n") + "\n\nTexto lido da página:\n" + texto.slice(0, 5000);
+        if (d.faturamento === null) {
+          if (pareceLogin(texto)) aviso("O Metrizap pediu login. No app Claude, abra o navegador (Ctrl+Shift+B), entre em metrizap.com e clique em Tentar de novo.", "Tentar de novo", function () { ler({ recarregar: true }); });
+          else aviso("Abri o Metrizap, mas não encontrei os números do dashboard. Abra “Detalhes técnicos” abaixo e me mande o texto, para eu ajustar.", "Tentar de novo", function () { ler({ recarregar: true }); });
+          return;
+        }
+        if (estado.erroPeriodo) aviso("Os números são do período que estava aberto no Metrizap, porque não consegui trocar para “" + estado.periodo + "” (" + estado.erroPeriodo + "). Me mande um print deste aviso.", "Tentar de novo", function () { ler({ recarregar: true }); });
+        else aviso(null);
+        var antes = estado.dados;
+        d.periodo = estado.periodoAplicado === estado.periodo ? estado.periodo : "?";
+        estado.dados = d; estado.ultima = new Date();
+        if (d.periodo === "Hoje") { historico.push({ t: Date.now(), f: d.faturamento, l: d.lucro }); salvarHist(); }
+        if (antes && antes.periodo === d.periodo && d.vendas !== null && antes.vendas !== null && d.vendas > antes.vendas) novaVenda(d, antes);
+      })
+      .catch(function (e) {
+        var code = e && e.code;
+        registrar("falha: " + descreverErro(e));
+        $("diag").hidden = false; $("diag-texto").textContent = "Registro:\n" + estado.log.join("\n");
+        if (ERROS[code]) {
+          if (code === "server_not_connected" || code === "capability_disabled" || code === "not_granted" || code === "capability_removed") estado.conectado = false;
+          aviso(ERROS[code], code === "blocked_by_policy" || code === "server_not_connected" ? null : "Tentar de novo", function () { estado.conectado = true; ler({ recarregar: true }); });
+        } else {
+          aviso("Não consegui ler o Metrizap agora (" + descreverErro(e) + "). Vou tentar de novo no próximo minuto.", "Tentar agora", function () { ler({ recarregar: true }); });
+        }
+      })
+      .then(function () { estado.lendo = false; render(); });
+  }
+
+  // ---------- Som e voz ----------
+  var somLigado = false, audioCtx = null, tts = null;
+  try { somLigado = localStorage.getItem("vav-som") === "1"; } catch (e) {}
+  function prepararAudio() { try { var AC = window.AudioContext || window.webkitAudioContext; if (!AC) return null; if (!audioCtx) audioCtx = new AC(); if (audioCtx.state === "suspended") audioCtx.resume(); return audioCtx; } catch (e) { return null; } }
+  function tocarCaixa() {
+    var ctx = prepararAudio(); if (!ctx || ctx.state !== "running") return false;
+    var t0 = ctx.currentTime + 0.02, saida = ctx.createGain(); saida.gain.value = 0.55; saida.connect(ctx.destination);
+    function batida(t, dur, f) { var n = Math.floor(ctx.sampleRate * dur), buf = ctx.createBuffer(1, n, ctx.sampleRate), dd = buf.getChannelData(0); for (var i = 0; i < n; i++) dd[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 3); var s = ctx.createBufferSource(), fl = ctx.createBiquadFilter(); s.buffer = buf; fl.type = "bandpass"; fl.frequency.value = f; s.connect(fl); fl.connect(saida); s.start(t); }
+    function sino(t, f, vol, dur) { [1, 2.76, 5.4].forEach(function (hh, k) { var o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.value = f * hh; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol / (k + 1), t + 0.008); g.gain.exponentialRampToValueAtTime(0.0001, t + dur / (k + 1)); o.connect(g); g.connect(saida); o.start(t); o.stop(t + dur + 0.05); }); }
+    batida(t0, 0.06, 2500); batida(t0 + 0.09, 0.05, 3200); batida(t0 + 0.2, 0.14, 900); sino(t0 + 0.32, 1568, 0.5, 1.1); sino(t0 + 0.36, 2093, 0.35, 1.0);
+    return true;
+  }
+  function reais(n) { return brl(n).replace("R$ ", "") + " reais"; }
+  function falar(texto) {
+    if (tts) { tts.speak(texto, { language: "pt-BR", voice: "rounded" }).catch(function () {}); return; }
+    try { var u = new SpeechSynthesisUtterance(texto); u.lang = "pt-BR"; window.speechSynthesis.speak(u); } catch (e) {}
+  }
+  function resumo(d) {
+    if (!d) return "Ainda não li o Metrizap.";
+    var rot = d.periodo === "Hoje" ? "Hoje" : d.periodo === "Ontem" ? "Ontem" : d.periodo === "?" ? "No período aberto" : "Nos " + d.periodo.toLowerCase();
+    if (d.periodo === "Mês Atual") rot = "Neste mês"; if (d.periodo === "1 ano") rot = "Em 1 ano";
+    var s = rot + ": " + (d.vendas !== null ? d.vendas + (d.vendas === 1 ? " venda" : " vendas") + ", " : "") + "faturamento de " + brl0(d.faturamento);
+    if (d.lucro !== null) s += " e lucro de " + brl0(d.lucro) + (d.margem !== null ? " (" + pct(d.margem) + ")" : "");
+    return s + ".";
+  }
+  function novaVenda(d, antes) {
+    var novas = d.vendas - antes.vendas;
+    var frase = (novas === 1 ? "Nova venda!" : novas + " novas vendas!") + " " + resumo(d).replace(/R\$ /g, "").replace(/(\d)( \(|\.$| e )/g, "$1 reais$2");
+    $("track").textContent = ""; $("track").appendChild(el("span", { text: hhmm(new Date()) + " · " + (novas === 1 ? "Nova venda" : novas + " novas vendas") + " · " + resumo(d) }));
+    if (!somLigado) return;
+    if (tocarCaixa()) setTimeout(function () { falar(frase); }, 1400); else falar(frase);
+  }
+  $("som").addEventListener("click", function () {
+    somLigado = !somLigado;
+    try { localStorage.setItem("vav-som", somLigado ? "1" : "0"); } catch (e) {}
+    if (somLigado) { prepararAudio(); tocarCaixa(); }
+    render();
+  });
+  $("orb").addEventListener("click", function () { prepararAudio(); falar(resumo(estado.dados).replace(/R\$ ([\d.]+)/g, "$1 reais")); });
+  document.addEventListener("pointerdown", function () { if (somLigado) prepararAudio(); }, true);
+
+  // ---------- Desenho ----------
+  function render() {
+    var app = $("app"), d = estado.dados;
+    app.classList.toggle("on", estado.conectado); app.classList.toggle("lendo", estado.lendo);
+    $("sis").textContent = estado.lendo ? "Lendo Metrizap" : estado.conectado ? (d && d.aoVivo ? "Conectado · ao vivo" : "Conectado") : "Desconectado";
+    $("status").textContent = estado.lendo ? "Lendo o Metrizap" : estado.conectado ? "Atualiza a cada minuto" : "Aguardando conexão";
+    $("conectar").hidden = estado.conectado; $("agora").hidden = !estado.conectado; $("agora").disabled = estado.lendo;
+    var s = $("som"); s.setAttribute("aria-pressed", somLigado ? "true" : "false"); s.textContent = somLigado ? "Som de venda ligado" : "Ligar som de venda";
+    Array.prototype.forEach.call(document.querySelectorAll("#periodos button"), function (b) { b.setAttribute("aria-pressed", b.getAttribute("data-p") === estado.periodo ? "true" : "false"); b.disabled = estado.lendo; });
+    $("per-rot").textContent = d && d.periodo === "?" ? "período aberto no Metrizap" : estado.periodo;
+    $("ultima").textContent = estado.ultima ? "Última leitura: " + hhmm(estado.ultima) + ":" + z(estado.ultima.getSeconds()) : "";
+    if (d) $("caption").textContent = resumo(d);
+    // Faturamento e lucro
+    $("fat").textContent = d && d.faturamento !== null ? brl(d.faturamento) : "R$ —";
+    $("fat-s").textContent = d && d.fatVar !== null ? "Variação vs. período anterior: " + pct(d.fatVar) : " ";
+    $("luc").textContent = d && d.lucro !== null ? brl(d.lucro) : "R$ —";
+    $("box-lucro").classList.toggle("neg", !!(d && d.lucro !== null && d.lucro < 0));
+    var ls = $("luc-s"); ls.textContent = "";
+    if (d && d.margem !== null) ls.appendChild(el("span", {}, ["Margem ", el("b", { text: pct(d.margem) })]));
+    if (d && d.lucVar !== null) ls.appendChild(document.createTextNode(" · variação " + pct(d.lucVar)));
+    if (!ls.textContent) ls.textContent = " ";
+    $("alerta").hidden = !(d && d.custos === 0 && d.faturamento > 0);
+    renderCards(d); renderBarra(d); renderAds(d); renderEvol();
+  }
+  function renderCards(d) {
+    var box = $("cards"); box.textContent = "";
+    var itens = [
+      ["Vendas", d && d.vendas !== null ? String(d.vendas) : "—", d && d.unidades !== null ? d.unidades + (d.unidades === 1 ? " unidade" : " unidades") : "", false],
+      ["Ticket médio", d && d.ticket !== null ? brl(d.ticket) : "—", "por venda", false],
+      ["Lucro médio", d && d.lucroMedio !== null ? brl(d.lucroMedio) : "—", "por unidade", false],
+      ["Canceladas", d && d.canceladas !== null ? String(d.canceladas) : "—", d && d.canceladasValor !== null ? brl(d.canceladasValor) : "", !!(d && d.canceladas)],
+      ["Devolvidas", d && d.devolvidas !== null ? String(d.devolvidas) : "—", d && d.devolvidasValor !== null ? brl(d.devolvidasValor) : "", !!(d && d.devolvidas)]
+    ];
+    itens.forEach(function (x) { box.appendChild(el("div", { class: "card" + (x[3] ? " ruim" : "") }, [el("span", { class: "k", text: x[0] }), el("span", { class: "v", text: x[1] }), x[2] ? el("span", { class: "s", text: x[2] }) : null])); });
+  }
+  function renderBarra(d) {
+    var barra = $("barra"), leg = $("leg"); barra.textContent = ""; leg.textContent = "";
+    var partes = [["Custos", "custos", "--c-custo"], ["Tarifas", "tarifas", "--c-tarifa"], ["Impostos", "impostos", "--c-imposto"], ["Frete", "frete", "--c-frete"], ["Outros", "outros", "--c-outros"], ["Ads", null, "--c-ads"], ["Lucro", "lucro", "--c-lucro"]];
+    var fat = d && d.faturamento ? d.faturamento : 0;
+    partes.forEach(function (p) {
+      var v = !d ? null : p[1] === null ? (d.ads && d.ads.inv !== undefined ? d.ads.inv : null) : d[p[1]];
+      if (fat > 0 && v > 0) barra.appendChild(el("i", { style: "width:" + (100 * v / fat).toFixed(2) + "%;background:var(" + p[2] + ")", title: p[0] + " " + brl(v) }));
+      var sub = v !== null && fat > 0 ? pct(Math.round(1000 * v / fat) / 10) + " do faturamento" : "";
+      leg.appendChild(el("div", { style: "--c:var(" + p[2] + ")" }, [el("span", { class: "k", text: p[0] }), el("span", { class: "v", text: v === null || v === undefined ? "—" : brl(v) }), sub ? el("span", { class: "s", text: sub }) : null]));
+    });
+  }
+  function renderAds(d) {
+    var box = $("ads"); box.textContent = "";
+    if (!d) { box.appendChild(el("p", { class: "vazio", text: "Aparece depois da primeira leitura." })); return; }
+    var a = d.ads || {};
+    [["Investimento", a.inv, brl], ["Receita", a.receita, brl], ["ROAS", a.roas, function (n) { return n.toLocaleString("pt-BR") + "x"; }], ["ACOS", a.acos, pct], ["TACOS", a.tacos, pct], ["Cliques", a.cliques, function (n) { return n.toLocaleString("pt-BR"); }]].forEach(function (x) {
+      box.appendChild(el("div", { class: "card" }, [el("span", { class: "k", text: x[0] }), el("span", { class: "v", style: "font-size:20px", text: x[1] === null || x[1] === undefined ? "—" : x[2](x[1]) })]));
+    });
+  }
+  var NS = "http://www.w3.org/2000/svg";
+  function sv(tag, a) { var e = document.createElementNS(NS, tag); Object.keys(a).forEach(function (k) { e.setAttribute(k, a[k]); }); return e; }
+  function renderEvol() {
+    var box = $("evol"), pts = historico.filter(function (p) { return p.f !== null; });
+    if (pts.length < 2) { box.textContent = ""; box.appendChild(el("p", { class: "vazio", text: "O gráfico se forma a cada leitura de “Hoje”, ao longo do dia." })); return; }
+    box.textContent = "";
+    var W = Math.max(280, Math.round(box.clientWidth || 600)), H = 170, esq = 70, dir = 12, top = 12, base = H - 24;
+    var vs = []; pts.forEach(function (p) { vs.push(p.f); if (p.l !== null) vs.push(p.l); });
+    var mn = Math.min.apply(null, vs.concat([0])), mx = Math.max.apply(null, vs); if (mx === mn) mx = mn + 1;
+    var t0 = pts[0].t, t1 = pts[pts.length - 1].t; if (t1 === t0) t1 = t0 + 1;
+    var x = function (t) { return esq + (W - esq - dir) * (t - t0) / (t1 - t0); }, y = function (v) { return base - (base - top) * (v - mn) / (mx - mn); };
+    var svg = sv("svg", { viewBox: "0 0 " + W + " " + H, role: "img", "aria-label": "Faturamento e lucro de hoje ao longo das leituras" });
+    [mn, (mn + mx) / 2, mx].forEach(function (v) {
+      svg.appendChild(sv("line", { x1: esq, x2: W - dir, y1: y(v), y2: y(v), stroke: "var(--grid)" }));
+      var tx = sv("text", { x: esq - 6, y: y(v) + 4, "text-anchor": "end" }); tx.textContent = brl0(v); svg.appendChild(tx);
+    });
+    function linha(campo, cor, area) {
+      var ps = pts.filter(function (p) { return p[campo] !== null; }); if (ps.length < 2) return;
+      var dd = ps.map(function (p, i) { return (i ? "L" : "M") + x(p.t).toFixed(1) + "," + y(p[campo]).toFixed(1); }).join(" ");
+      if (area) svg.appendChild(sv("path", { d: dd + " L" + x(ps[ps.length - 1].t) + "," + base + " L" + x(ps[0].t) + "," + base + " Z", fill: "rgba(61,255,176,.10)" }));
+      svg.appendChild(sv("path", { d: dd, fill: "none", stroke: cor, "stroke-width": "2" }));
+      var u = ps[ps.length - 1]; svg.appendChild(sv("circle", { cx: x(u.t), cy: y(u[campo]), r: 4, fill: cor }));
+    }
+    linha("f", "var(--cyan)", false); linha("l", "var(--up)", true);
+    [t0, t1].forEach(function (t, i) { var tx = sv("text", { x: x(t), y: H - 6, "text-anchor": i ? "end" : "start" }); tx.textContent = hhmm(new Date(t)); svg.appendChild(tx); });
+    var lg = sv("text", { x: W - dir, y: top + 4, "text-anchor": "end" }); lg.textContent = "— faturamento   — lucro"; svg.appendChild(lg);
+    box.appendChild(svg);
+  }
+
+  function relogio() {
+    var d = new Date();
+    $("relogio").textContent = z(d.getHours()) + ":" + z(d.getMinutes()) + ":" + z(d.getSeconds());
+    var falta = Math.max(0, Math.ceil((estado.proxima - Date.now()) / 1000));
+    $("auto").textContent = estado.conectado && estado.proxima ? (estado.lendo ? "Lendo agora" : "Nova leitura em " + falta + "s") : "";
+    if (estado.conectado && estado.proxima && Date.now() >= estado.proxima && !estado.lendo) ler();
+  }
+
+  // ---------- Período ----------
+  Array.prototype.forEach.call(document.querySelectorAll("#periodos button"), function (b) {
+    b.addEventListener("click", function () {
+      var p = b.getAttribute("data-p"); if (p === estado.periodo) return;
+      estado.periodo = p; try { localStorage.setItem("vav-periodo", p); } catch (e) {}
+      estado.dados = null; render();
+      if (estado.conectado) ler();
+    });
+  });
+
+  // ---------- Tela cheia ----------
+  function elCheio() { return document.fullscreenElement || document.webkitFullscreenElement || null; }
+  $("telacheia").addEventListener("click", function () {
+    try {
+      if (elCheio()) { (document.exitFullscreen || document.webkitExitFullscreen).call(document); return; }
+      var r = document.documentElement, pedir = r.requestFullscreen || r.webkitRequestFullscreen;
+      if (!pedir) throw 0;
+      var pr = pedir.call(r); if (pr && pr.catch) pr.catch(function () { aviso("Este aparelho não permite tela cheia por aqui. No app do Claude, use F11 (Windows) ou Ctrl+Cmd+F (Mac).", null); });
+    } catch (e) { aviso("Este aparelho não permite tela cheia por aqui. No app do Claude, use F11 (Windows) ou Ctrl+Cmd+F (Mac).", null); }
+  });
+  function atualizarTelaCheia() { var on = !!elCheio(); $("telacheia").setAttribute("aria-pressed", on ? "true" : "false"); $("telacheia").textContent = on ? "✕ Sair da tela cheia" : "⛶ Tela cheia"; }
+  document.addEventListener("fullscreenchange", atualizarTelaCheia); document.addEventListener("webkitfullscreenchange", atualizarTelaCheia);
+
+  // ---------- Início ----------
+  function conectar() {
+    if (!estado.mcp) { aviso(ERROS.server_not_connected, null); return; }
+    estado.conectado = true;
+    try { localStorage.setItem("vav-conectado", "1"); } catch (e) {}
+    ler({ recarregar: true });
+  }
+  $("conectar").addEventListener("click", conectar);
+  $("agora").addEventListener("click", function () { ler({ recarregar: true }); });
+  window.addEventListener("resize", renderEvol);
+  render();
+  setInterval(relogio, 1000); relogio();
+  var claude = window.claude;
+  if (!claude || typeof claude.use !== "function") { aviso("Abra este painel no app Claude do computador.", null); return; }
+  claude.use("tts").then(function (t) { if (t) { tts = t; try { t.onState(function (ev) { $("app").classList.toggle("falando", ev && ev.state === "speaking"); }); } catch (e) {} } }).catch(function () {});
+  claude.use("mcp").then(function (m) {
+    estado.mcp = m;
+    if (!m) { aviso("Este painel só funciona dentro do app Claude do computador (Artefatos → Vendas ao Vivo).", null); return; }
+    var lembrou = false; try { lembrou = localStorage.getItem("vav-conectado") === "1"; } catch (e) {}
+    if (lembrou) conectar();
+  });
+})();
+</script>
