@@ -63,9 +63,14 @@ main{display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr);gap:28px;
 .alerta{grid-column:1/-1;border-left:3px solid var(--warn);background:rgba(255,181,71,.08);padding:8px 12px;font-size:15px}
 .alerta b{color:var(--warn)}
 .controls{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
-.seg{display:inline-flex;flex-wrap:wrap;border:1px solid var(--line)}
-.seg button{background:transparent;color:var(--text2);border:0;box-shadow:none;padding:9px 12px;font-size:12px}
-.seg button[aria-pressed="true"]{background:rgba(79,216,255,.15);color:var(--cyan)}
+.seg{display:flex;flex-wrap:wrap;gap:8px;flex-basis:100%}
+.seg button{display:inline-flex;align-items:center;gap:7px;background:transparent;color:var(--text);border:1px solid rgba(216,243,255,.35);box-shadow:none;padding:9px 18px;font:700 14px/1 var(--font);letter-spacing:.02em;text-transform:none;border-radius:999px}
+.seg button:hover{border-color:var(--text)}
+.seg button[aria-pressed="true"]{color:var(--up);border:2px solid var(--up);padding:8px 17px;box-shadow:0 0 12px rgba(61,255,176,.25)}
+.seg svg{width:15px;height:15px;flex:none}
+.custom{display:flex;flex-wrap:wrap;gap:10px;align-items:center;flex-basis:100%}
+.custom label{display:flex;gap:6px;align-items:center;font-family:var(--mono);font-size:12px;color:var(--text2);text-transform:uppercase;letter-spacing:.1em}
+.custom input{font-family:var(--mono);font-size:14px;background:rgba(3,10,22,.7);color:var(--text);border:1px solid var(--line);padding:8px 10px;border-radius:0;max-width:100%}
 button{font-family:var(--mono);text-transform:uppercase;letter-spacing:.14em;font-size:13px;border:1px solid var(--cyan);background:var(--cyan);color:#02101c;padding:10px 18px;cursor:pointer;box-shadow:0 0 18px rgba(79,216,255,.45);border-radius:0}
 button.ghost{background:transparent;color:var(--cyan);box-shadow:none}
 button[aria-pressed="true"].ghost{background:rgba(61,255,176,.12);border-color:var(--up);color:var(--up)}
@@ -148,6 +153,12 @@ footer{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;paddin
           <button type="button" data-p="30 dias" aria-pressed="false">30 dias</button>
           <button type="button" data-p="Mês Atual" aria-pressed="false">Mês atual</button>
           <button type="button" data-p="1 ano" aria-pressed="false">1 ano</button>
+          <button type="button" data-p="Personalizado" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4M8 14h.01M12 14h.01M16 14h.01M8 18h.01M12 18h.01"/></svg>Personalizado</button>
+        </div>
+        <div class="custom" id="custom" hidden>
+          <label for="de">De <input type="date" id="de"></label>
+          <label for="ate">Até <input type="date" id="ate"></label>
+          <button type="button" class="ghost" id="aplicar">Aplicar período</button>
         </div>
         <button type="button" id="conectar">Conectar ao Metrizap</button>
         <button type="button" class="ghost" id="agora" hidden>Atualizar agora</button>
@@ -206,6 +217,13 @@ footer{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;paddin
 
   var estado = { mcp: null, tabId: null, conectado: false, lendo: false, proxima: 0, ultRecarga: 0, periodo: "Hoje", periodoAplicado: null, dados: null, ultima: null, log: [] };
   try { var p0 = localStorage.getItem("vav-periodo"); if (p0) estado.periodo = p0; } catch (e) {}
+  estado.custom = { de: "", ate: "" }; estado.editando = false;
+  try { var c0 = JSON.parse(localStorage.getItem("vav-custom") || "null"); if (c0 && c0.de && c0.ate) estado.custom = c0; } catch (e) {}
+  if (estado.periodo === "Personalizado" && !(estado.custom.de && estado.custom.ate)) estado.periodo = "Hoje";
+  function iso(d) { return d.getFullYear() + "-" + z(d.getMonth() + 1) + "-" + z(d.getDate()); }
+  function br(s) { var p = String(s).split("-"); return p.length === 3 ? p[2] + "/" + p[1] + "/" + p[0] : s; }
+  function chave() { return estado.periodo === "Personalizado" ? "Personalizado " + estado.custom.de + " " + estado.custom.ate : estado.periodo; }
+  function rotuloPeriodo() { return estado.periodo === "Personalizado" ? br(estado.custom.de) + " a " + br(estado.custom.ate) : estado.periodo; }
   var historico = [];
   try { var h = JSON.parse(localStorage.getItem("vav-hist") || "null"); if (h && h.dia === hojeISO()) historico = h.pontos || []; } catch (e) {}
   function salvarHist() { try { localStorage.setItem("vav-hist", JSON.stringify({ dia: hojeISO(), pontos: historico.slice(-900) })); } catch (e) {} }
@@ -272,17 +290,37 @@ footer{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;paddin
   }
   function lerTexto() { return chamar("get_page_text", { tabId: estado.tabId === null ? undefined : estado.tabId }).then(textoDe); }
 
-  // Clica no botão de período da própria página do Metrizap (Hoje, Ontem, 7 dias...).
+  // Usa o seletor de período da própria página do Metrizap (Hoje, Ontem, 7 dias... ou Personalizado com datas).
+  function aba() { return estado.tabId === null ? undefined : estado.tabId; }
+  function refDe(r, oque) {
+    var t = textoDe(r) + " " + JSON.stringify((r && r.payload) || "");
+    var m = /\b(ref_\d+)\b/.exec(t) || /ref["'\s:=]+["']?([\w-]+)/i.exec(t);
+    if (!m) throw { code: "sem_ref", message: "não achei " + oque + " na página. Resposta: " + t.slice(0, 200) };
+    return m[1];
+  }
+  function clicar(q, oque) { return chamar("find", { query: q, tabId: aba() }).then(function (r) { return chamar("computer", { action: "left_click", ref: refDe(r, oque), tabId: aba() }); }); }
+  // Preenche um campo clicando nele, selecionando o que há e digitando a data.
+  function preencher(q, oque, valor) {
+    return clicar(q, oque)
+      .then(function () { return chamar("computer", { action: "key", text: "ctrl+a", tabId: aba() }).catch(function () {}); })
+      .then(function () { return chamar("computer", { action: "type", text: valor, tabId: aba() }); })
+      .then(function () { return esperar(400); });
+  }
   function aplicarPeriodo() {
-    if (estado.periodoAplicado === estado.periodo) return Promise.resolve();
-    var alvo = estado.periodo;
-    return chamar("find", { query: "botão \"" + alvo + "\" no seletor de período, ao lado de Hoje / Ontem / 7 dias / 30 dias / Mês Atual / 1 ano", tabId: estado.tabId === null ? undefined : estado.tabId })
-      .then(function (r) {
-        var t = textoDe(r) + " " + JSON.stringify((r && r.payload) || "");
-        var m = /\b(ref_\d+)\b/.exec(t) || /ref["'\s:=]+["']?([\w-]+)/i.exec(t);
-        if (!m) throw { code: "sem_ref", message: "não achei o botão “" + alvo + "” na página. Resposta: " + t.slice(0, 200) };
-        return chamar("computer", { action: "left_click", ref: m[1], tabId: estado.tabId === null ? undefined : estado.tabId });
-      })
+    var alvo = chave();
+    if (estado.periodoAplicado === alvo) return Promise.resolve();
+    var passo;
+    if (estado.periodo === "Personalizado") {
+      var c = estado.custom;
+      passo = clicar("botão \"Personalizado\" no seletor de período do dashboard", "o botão Personalizado")
+        .then(function () { return esperar(1200); })
+        .then(function () { return preencher("campo da data inicial (De / início) do período personalizado", "a data inicial", br(c.de)); })
+        .then(function () { return preencher("campo da data final (Até / fim) do período personalizado", "a data final", br(c.ate)); })
+        .then(function () { return clicar("botão para aplicar, filtrar ou confirmar o período personalizado", "o botão de aplicar").catch(function (e) { registrar("sem botão de aplicar: " + descreverErro(e)); }); });
+    } else {
+      passo = clicar("botão \"" + estado.periodo + "\" no seletor de período, ao lado de Hoje / Ontem / 7 dias / 30 dias / Mês Atual / 1 ano", "o botão “" + estado.periodo + "”");
+    }
+    return passo
       .then(function () { estado.periodoAplicado = alvo; registrar("período " + alvo + " aplicado"); return esperar(2500); })
       .catch(function (e) { registrar("período falhou: " + descreverErro(e)); estado.periodoAplicado = "?"; estado.erroPeriodo = descreverErro(e); });
   }
@@ -341,7 +379,7 @@ footer{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;paddin
         return d;
       });
     }
-    passo.then(function () { return estado.periodoAplicado === estado.periodo ? null : tentar().then(function (d) { if (d.faturamento === null) return; return aplicarPeriodo(); }); })
+    passo.then(function () { return estado.periodoAplicado === chave() ? null : tentar().then(function (d) { if (d.faturamento === null) return; return aplicarPeriodo(); }); })
       .then(tentar)
       .then(function (d) {
         $("diag").hidden = false;
@@ -353,7 +391,7 @@ footer{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;paddin
         }
         aviso(null);
         var antes = estado.dados;
-        d.periodo = estado.periodoAplicado === estado.periodo ? estado.periodo : "?";
+        d.periodo = estado.periodoAplicado === chave() ? estado.periodo : "?"; d.rotulo = rotuloPeriodo();
         estado.dados = d; estado.ultima = new Date();
         if (d.periodo === "Hoje") { historico.push({ t: Date.now(), f: d.faturamento, l: d.lucro }); salvarHist(); }
         if (antes && antes.periodo === d.periodo && d.vendas !== null && antes.vendas !== null && d.vendas > antes.vendas) novaVenda(d, antes);
@@ -393,6 +431,7 @@ footer{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;paddin
     if (!d) return "Ainda não li o Metrizap.";
     var rot = d.periodo === "Hoje" ? "Hoje" : d.periodo === "Ontem" ? "Ontem" : d.periodo === "?" ? "No período aberto" : "Nos " + d.periodo.toLowerCase();
     if (d.periodo === "Mês Atual") rot = "Neste mês"; if (d.periodo === "1 ano") rot = "Em 1 ano";
+    if (d.periodo === "Personalizado") rot = "De " + d.rotulo.replace(" a ", " até ");
     var s = rot + ": " + (d.vendas !== null ? d.vendas + (d.vendas === 1 ? " venda" : " vendas") + ", " : "") + "faturamento de " + brl0(d.faturamento);
     if (d.lucro !== null) s += " e lucro de " + brl0(d.lucro) + (d.margem !== null ? " (" + pct(d.margem) + ")" : "");
     return s + ".";
@@ -421,8 +460,10 @@ footer{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;paddin
     $("status").textContent = estado.lendo ? "Lendo o Metrizap" : estado.conectado ? "Atualiza a cada minuto" : "Aguardando conexão";
     $("conectar").hidden = estado.conectado; $("agora").hidden = !estado.conectado; $("agora").disabled = estado.lendo;
     var s = $("som"); s.setAttribute("aria-pressed", somLigado ? "true" : "false"); s.textContent = somLigado ? "Som de venda ligado" : "Ligar som de venda";
-    Array.prototype.forEach.call(document.querySelectorAll("#periodos button"), function (b) { b.setAttribute("aria-pressed", b.getAttribute("data-p") === estado.periodo ? "true" : "false"); b.disabled = estado.lendo; });
-    $("per-rot").textContent = d && d.periodo === "?" ? "período aberto no Metrizap" : estado.periodo;
+    var ativo = estado.editando ? "Personalizado" : estado.periodo;
+    Array.prototype.forEach.call(document.querySelectorAll("#periodos button"), function (b) { b.setAttribute("aria-pressed", b.getAttribute("data-p") === ativo ? "true" : "false"); b.disabled = estado.lendo; });
+    $("custom").hidden = ativo !== "Personalizado"; $("aplicar").disabled = estado.lendo;
+    $("per-rot").textContent = d && d.periodo === "?" ? "período aberto no Metrizap" : rotuloPeriodo();
     $("ultima").textContent = estado.ultima ? "Última leitura: " + hhmm(estado.ultima) + ":" + z(estado.ultima.getSeconds()) : "";
     if (d) $("caption").textContent = resumo(d);
     // Faturamento e lucro
@@ -507,11 +548,28 @@ footer{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;paddin
   // ---------- Período ----------
   Array.prototype.forEach.call(document.querySelectorAll("#periodos button"), function (b) {
     b.addEventListener("click", function () {
-      var p = b.getAttribute("data-p"); if (p === estado.periodo) return;
+      var p = b.getAttribute("data-p");
+      if (p === "Personalizado") {
+        if (!estado.custom.de) estado.custom = { de: iso(new Date(Date.now() - 6 * 864e5)), ate: iso(new Date()) };
+        $("de").value = estado.custom.de; $("ate").value = estado.custom.ate;
+        estado.editando = true; render(); $("de").focus(); return;
+      }
+      estado.editando = false;
+      if (p === estado.periodo) { render(); return; }
       estado.periodo = p; try { localStorage.setItem("vav-periodo", p); } catch (e) {}
       estado.dados = null; render();
       if (estado.conectado) ler();
     });
+  });
+
+  $("aplicar").addEventListener("click", function () {
+    var de = $("de").value, ate = $("ate").value;
+    if (!de || !ate) { aviso("Escolha as duas datas do período personalizado.", null); return; }
+    if (de > ate) { var tmp = de; de = ate; ate = tmp; }
+    estado.custom = { de: de, ate: ate }; estado.periodo = "Personalizado"; estado.editando = false; aviso(null);
+    try { localStorage.setItem("vav-custom", JSON.stringify(estado.custom)); localStorage.setItem("vav-periodo", "Personalizado"); } catch (e) {}
+    estado.dados = null; render();
+    if (estado.conectado) ler();
   });
 
   // ---------- Tela cheia ----------
