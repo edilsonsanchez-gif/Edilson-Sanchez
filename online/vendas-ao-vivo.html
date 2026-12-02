@@ -351,8 +351,7 @@ footer{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;paddin
           else aviso("Abri o Metrizap, mas não encontrei os números do dashboard. Abra “Detalhes técnicos” abaixo e me mande o texto, para eu ajustar.", "Tentar de novo", function () { ler({ recarregar: true }); });
           return;
         }
-        if (estado.erroPeriodo) aviso("Os números são do período que estava aberto no Metrizap, porque não consegui trocar para “" + estado.periodo + "” (" + estado.erroPeriodo + "). Me mande um print deste aviso.", "Tentar de novo", function () { ler({ recarregar: true }); });
-        else aviso(null);
+        aviso(null);
         var antes = estado.dados;
         d.periodo = estado.periodoAplicado === estado.periodo ? estado.periodo : "?";
         estado.dados = d; estado.ultima = new Date();
