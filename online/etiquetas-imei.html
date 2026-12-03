@@ -188,6 +188,8 @@ body.modo-controles .app > :not(#telaControles):not(header){display:none!importa
       <input id="controle" class="imei" autocomplete="off" maxlength="20" placeholder="Ex.: 1024" enterkeyhint="next"></div>
     <div class="campo"><label for="venda">Nº da venda</label>
       <input id="venda" class="imei" autocomplete="off" maxlength="30" placeholder="Ex.: 2000008765432109" enterkeyhint="next"></div>
+    <div class="campo"><label for="comprador">Nome do comprador</label>
+      <input id="comprador" autocomplete="off" maxlength="80" placeholder="Ex.: Maria da Silva" autocapitalize="words" enterkeyhint="next"></div>
     <div class="campo"><label for="postagem">Data de postagem</label>
       <input id="postagem" type="date">
       <div class="dica" id="dicaData"></div></div>
@@ -324,7 +326,7 @@ body.modo-controles .app > :not(#telaControles):not(header){display:none!importa
   const itemAtual = () => ({
     imei1: digitos($("imei1").value), imei2: digitos($("imei2").value), descricao: $("descricao").value.trim(),
     copias: Math.max(1, parseInt($("copias").value, 10) || 1),
-    controle: texto("controle"), venda: texto("venda"), data: dataBR($("postagem").value),
+    controle: texto("controle"), venda: texto("venda"), comprador: texto("comprador"), data: dataBR($("postagem").value),
     loja: $("loja").value,
   });
   function conferir(it) {
@@ -640,9 +642,12 @@ body.modo-controles .app > :not(#telaControles):not(header){display:none!importa
   $("controle").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); $("venda").focus(); } });
   $("venda").addEventListener("keydown", (e) => {
     if (e.key !== "Enter") return;
+    e.preventDefault(); $("comprador").focus();
+  });
+  $("comprador").addEventListener("keydown", (e) => {
+    if (e.key !== "Enter") return;
     e.preventDefault();
-    if (!$("loja").value) $("loja").focus();
-    else { $("venda").blur(); $("cardConferir").scrollIntoView({ behavior: "smooth", block: "start" }); }
+    if (!$("loja").value) $("loja").focus(); else $("comprador").blur();
   });
   $("postagem").addEventListener("change", () => { mostrarData(); previa(); });
   $("loja").value = ler("etq-imei-loja", "");
@@ -699,7 +704,7 @@ body.modo-controles .app > :not(#telaControles):not(header){display:none!importa
     if (!it.imei1 && !it.imei2 && !it.controle && !it.venda) { aviso("Leia os IMEIs da foto (ou preencha o controle) para salvar.", true); return; }
     const imeiPrincipal = it.imei1 || it.imei2;
     const id = imeiPrincipal ? "imei-" + imeiPrincipal : it.controle ? idCtrl(it.controle) : "reg-" + Date.now();
-    const novo = vazioFora({ imei1: it.imei1 || it.imei2, imei2: it.imei1 ? it.imei2 : "", controle: it.controle, venda: it.venda, loja: it.loja,
+    const novo = vazioFora({ imei1: it.imei1 || it.imei2, imei2: it.imei1 ? it.imei2 : "", controle: it.controle, venda: it.venda, comprador: it.comprador, loja: it.loja,
       data: it.data || dataBR(hojeISO()) });
     let existente = null;
     try { existente = await buscarSalvo(id); } catch (_) { /* segue e tenta salvar */ }
@@ -719,7 +724,7 @@ body.modo-controles .app > :not(#telaControles):not(header){display:none!importa
         fotos: existente && Array.isArray(existente.fotos) ? existente.fotos : [] });
       const oque = [imeiPrincipal ? "IMEIs" : "", it.controle ? "controle " + it.controle : ""].filter(Boolean).join(" e ");
       aviso(`Salvo: ${oque || "registro"}${existente ? " (atualizado)" : ""}.`);
-      $("controle").value = ""; $("venda").value = "";
+      $("controle").value = ""; $("venda").value = ""; $("comprador").value = "";
       if (imeiPrincipal) limpar(); else previa();
       $("status").textContent = "Salvo. Pode fotografar a próxima caixa.";
     } catch (e) {
@@ -759,7 +764,7 @@ body.modo-controles .app > :not(#telaControles):not(header){display:none!importa
       const li = document.createElement("li");
       const n = document.createElement("span"); n.className = "num"; n.textContent = String(i + 1);
       const corpo = document.createElement("div"); corpo.className = "corpo";
-      const linhas = [["Loja", r.loja], ["Controle", r.controle], ["Venda", r.venda], ["Data de postagem", r.data]];
+      const linhas = [["Loja", r.loja], ["Controle", r.controle], ["Venda", r.venda], ["Comprador", r.comprador], ["Data de postagem", r.data]];
       if (r.imei1) linhas.push(["IMEI 1", r.imei1]); if (r.imei2) linhas.push(["IMEI 2", r.imei2]);
       for (const [rot, val] of linhas) {
         const d = document.createElement("div"); const b = document.createElement("span"); b.className = "rot"; b.textContent = rot + ": ";
@@ -787,6 +792,7 @@ body.modo-controles .app > :not(#telaControles):not(header){display:none!importa
     const campo = (rot, el) => { const w = document.createElement("div"); const l = document.createElement("label"); l.textContent = rot; w.append(l, el); return w; };
     const ctrl = document.createElement("input"); ctrl.value = r.controle || ""; ctrl.placeholder = "Nº de controle"; ctrl.autocomplete = "off";
     const venda = document.createElement("input"); venda.value = r.venda || ""; venda.placeholder = "Nº da venda"; venda.autocomplete = "off";
+    const comprador = document.createElement("input"); comprador.value = r.comprador || ""; comprador.placeholder = "Nome do comprador"; comprador.autocomplete = "off"; comprador.maxLength = 80;
     const loja = document.createElement("select");
     for (const o of ["", "Thau Variedades", "Pepe Eletro", "Victor Variedades"]) { const op = document.createElement("option"); op.value = o; op.textContent = o || "Selecione a loja…"; loja.appendChild(op); }
     loja.value = r.loja || ler("etq-imei-loja", "");
@@ -798,13 +804,13 @@ body.modo-controles .app > :not(#telaControles):not(header){display:none!importa
       ok.disabled = true;
       try {
         const base = { ...r }; delete base._id;
-        await gravarSalvo(r._id, { ...base, controle: ctrl.value.replace(/\s+/g, " ").trim(), venda: venda.value.replace(/\s+/g, " ").trim(), loja: loja.value });
+        await gravarSalvo(r._id, { ...base, controle: ctrl.value.replace(/\s+/g, " ").trim(), venda: venda.value.replace(/\s+/g, " ").trim(), comprador: comprador.value.replace(/\s+/g, " ").trim(), loja: loja.value });
         editandoId = ""; aviso("Registro atualizado.");
         if (!banco) consultarDia(); else desenharDia(null, false);
       } catch (e) { aviso("Não consegui salvar. Tente de novo." + (e && e.code ? ` (código: ${e.code})` : ""), true); ok.disabled = false; }
     };
     ac.append(ok, cancela);
-    caixa.append(campo("Nº de controle interno", ctrl), campo("Nº da venda", venda), campo("Loja", loja), ac);
+    caixa.append(campo("Nº de controle interno", ctrl), campo("Nº da venda", venda), campo("Nome do comprador", comprador), campo("Loja", loja), ac);
     setTimeout(() => ctrl.focus(), 50);
     return caixa;
   }
